@@ -2830,7 +2830,10 @@ async function openStageModal(editData = null) {
         const isEdit = !!editData;
         const sId = isEdit ? editData.id : '';
         const sName = isEdit ? editData.name : '';
-        const sNo = isEdit ? editData.stage_no : '1';
+        const nextStageNo = (Array.isArray(stagesList) && stagesList.length > 0)
+            ? String(Math.max(0, ...stagesList.map(s => parseInt(s.stage_no, 10) || 0)) + 1)
+            : '1';
+        const sNo = isEdit ? editData.stage_no : nextStageNo;
         const sIsOffstage = isEdit 
             ? (editData.is_offstage !== undefined ? editData.is_offstage : (window.stageOffstageFlags && !!window.stageOffstageFlags[editData.id]))
             : false;
@@ -2900,6 +2903,11 @@ async function openStageModal(editData = null) {
             const isOffstage = document.getElementById('stageIsOffstage')?.checked || false;
             
             if(!name || !stage_no) return showToast('Name and Number required', 'error');
+
+            const duplicateInFest = (stagesList || []).find(s => String(s.stage_no) === String(stage_no) && String(s.id) !== String(id));
+            if (duplicateInFest) {
+                return showToast(`Stage Number ${stage_no} already exists in this festival ("${duplicateInFest.name}").`, 'error');
+            }
             
             setLoading('modalSaveBtn', true);
             const payload = { name, stage_no, controller_id: primaryControllerId };
@@ -2909,6 +2917,21 @@ async function openStageModal(editData = null) {
             
             if (error) {
                 setLoading('modalSaveBtn', false);
+                const errMsg = String(error.message || '');
+                if (errMsg.includes('stages_stage_no_key') || (error.code === '23505' && errMsg.includes('stage_no'))) {
+                    const fixSql = `ALTER TABLE public.stages DROP CONSTRAINT IF EXISTS stages_stage_no_key;\nDROP INDEX IF EXISTS public.stages_stage_no_key;\nCREATE UNIQUE INDEX IF NOT EXISTS stages_fest_id_stage_no_key ON public.stages (fest_id, stage_no);`;
+                    if (typeof openConfirmModal === 'function') {
+                        openConfirmModal(
+                            'Database Schema Fix Required',
+                            `Another festival already uses Stage #${stage_no} because Supabase still has the legacy global constraint <code>stages_stage_no_key</code>.<br><br>Run <code>migrations/20261202_fix_stages_multitenant_unique_constraint.sql</code> in Supabase SQL Editor to allow Stage #${stage_no} per festival. Click Confirm to copy the SQL fix to clipboard.`,
+                            () => {
+                                try { navigator.clipboard?.writeText(fixSql); } catch(e) {}
+                                showToast('SQL migration copied! Paste & Run in Supabase SQL Editor.', 'success');
+                            }
+                        );
+                    }
+                    return showToast(`Database constraint "stages_stage_no_key" blocked Stage #${stage_no}. Run the SQL migration in Supabase SQL Editor.`, 'error');
+                }
                 return showToast(error.message, 'error');
             }
 

@@ -133,6 +133,11 @@ CREATE TABLE IF NOT EXISTS public.settings (
 -- Backfill existing records to Zenith Fest (Preserves all historical data for Zenith Fest)
 UPDATE public.categories SET fest_id = 'fest_zenith_2026' WHERE fest_id IS NULL;
 UPDATE public.stages SET fest_id = 'fest_zenith_2026' WHERE fest_id IS NULL;
+
+-- Replace legacy single-tenant global stage_no unique constraint with per-fest uniqueness
+ALTER TABLE public.stages DROP CONSTRAINT IF EXISTS stages_stage_no_key;
+DROP INDEX IF EXISTS public.stages_stage_no_key;
+CREATE UNIQUE INDEX IF NOT EXISTS stages_fest_id_stage_no_key ON public.stages (fest_id, stage_no);
 UPDATE public.teams SET fest_id = 'fest_zenith_2026' WHERE fest_id IS NULL;
 UPDATE public.participants SET fest_id = 'fest_zenith_2026' WHERE fest_id IS NULL;
 UPDATE public.competitions SET fest_id = 'fest_zenith_2026' WHERE fest_id IS NULL;
