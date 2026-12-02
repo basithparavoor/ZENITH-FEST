@@ -77,13 +77,15 @@
         floatingSelectMenuEl.setAttribute('role', 'listbox');
         document.body.appendChild(floatingSelectMenuEl);
 
-        // Close dropdown when clicking outside
-        document.addEventListener('click', (e) => {
+        // Close dropdown when clicking or tapping outside
+        const handleOutsideDismiss = (e) => {
             if (!SELECT_STATE.isOpen) return;
             if (SELECT_STATE.activeTrigger && SELECT_STATE.activeTrigger.contains(e.target)) return;
             if (floatingSelectMenuEl.contains(e.target)) return;
             closeSelectMenu();
-        }, true);
+        };
+        document.addEventListener('click', handleOutsideDismiss, true);
+        document.addEventListener('touchstart', handleOutsideDismiss, { passive: true, capture: true });
 
         // Reposition or close on window scroll / resize
         window.addEventListener('resize', () => {
@@ -852,8 +854,29 @@
             closeSelectMenu();
         };
 
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchMoved = false;
+
+        itemEl.addEventListener('touchstart', (e) => {
+            if (e.touches && e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+                touchMoved = false;
+            }
+        }, { passive: true });
+
+        itemEl.addEventListener('touchmove', (e) => {
+            if (e.touches && e.touches.length > 0) {
+                const dx = Math.abs(e.touches[0].clientX - touchStartX);
+                const dy = Math.abs(e.touches[0].clientY - touchStartY);
+                if (dx > 8 || dy > 8) touchMoved = true;
+            }
+        }, { passive: true });
+
         itemEl.addEventListener('click', handleSelectOption);
         itemEl.addEventListener('touchend', (e) => {
+            if (touchMoved) return;
             handleSelectOption(e);
         }, { passive: false });
 

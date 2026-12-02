@@ -301,7 +301,7 @@ Include two formal signature lines at bottom for Festival Director and Chief Adj
         const modalDiv = document.createElement('div');
         modalDiv.id = 'aiTemplateModal';
         modalDiv.className = 'modal-overlay';
-        modalDiv.style.zIndex = '1120';
+        modalDiv.style.zIndex = '10050';
 
         modalDiv.innerHTML = `
             <div class="modal" style="max-width: 840px; width: 95%; max-height: 90vh; overflow-y: auto;">

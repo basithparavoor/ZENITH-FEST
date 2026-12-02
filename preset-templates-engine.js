@@ -1098,7 +1098,7 @@
         const modalDiv = document.createElement('div');
         modalDiv.id = 'presetTemplatesModal';
         modalDiv.className = 'modal-overlay';
-        modalDiv.style.zIndex = '1100';
+        modalDiv.style.zIndex = '10050';
 
         modalDiv.innerHTML = `
             <div class="modal" style="max-width: 1040px; width: 96%; max-height: 90vh; overflow-y: auto;">
@@ -1130,7 +1130,7 @@
                 </div>
 
                 <!-- Template Grid -->
-                <div id="preset-templates-gallery-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem;">
+                <div id="preset-templates-gallery-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 1.25rem;">
                     <!-- Rendered dynamically -->
                 </div>
             </div>

@@ -1120,15 +1120,35 @@ tr:hover td { background: var(--bg-main); }
     #template-library-view {
         padding: 1.25rem 1rem !important;
     }
+    #template-library-view .controls-bar {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+    #template-library-view .controls-bar .btn {
+        width: auto !important;
+        min-height: 36px !important;
+        padding: 0.4rem 0.85rem !important;
+        font-size: 0.78rem !important;
+        flex: 0 0 auto !important;
+    }
 
-    /* Lock the studio exactly to the viewport and override global padding */
+    /* Allow natural page scrolling so soft keyboard never crushes or hides inputs */
     #template-studio-view {
         flex-direction: column !important;
-        height: calc(100dvh - 65px) !important;
+        min-height: calc(100dvh - 54px) !important;
+        height: auto !important;
         background: #0F172A !important;
         margin-bottom: 0 !important; 
         padding: 0 !important;
-        overflow: hidden !important;
+        overflow: visible !important;
+        animation: none !important;
+        transform: none !important;
     }
 
     /* Force flexbox layout ONLY when JavaScript makes the studio visible */
@@ -1140,211 +1160,241 @@ tr:hover td { background: var(--bg-main); }
     #template-studio-view > .action-bar {
         background: #1E293B !important;
         border: none !important;
+        border-bottom: 1px solid #334155 !important;
         border-radius: 0 !important;
         margin: 0 !important;
-        padding: 0.75rem 1rem 0.5rem 1rem !important;
+        padding: 0.75rem 0.85rem 0.65rem 0.85rem !important;
         flex-shrink: 0 !important;
-        z-index: 50 !important;
+        z-index: 20 !important;
+        gap: 0.6rem !important;
     }
     
     #template-studio-view .action-bar > div:first-child {
-        flex-wrap: nowrap !important;
-        gap: 0.5rem !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 0.55rem !important;
+        width: 100% !important;
     }
-    #template-studio-view .action-bar > div:first-child > div {
+    #template-studio-view .action-bar > div:first-child > button[onclick*="closeTemplateStudio"] {
+        width: 40px !important;
+        height: 40px !important;
+        min-width: 40px !important;
+        min-height: 40px !important;
+        flex: 0 0 40px !important;
+        padding: 0 !important;
+        border-radius: 50% !important;
+        background: #0F172A !important;
+        color: #FFFFFF !important;
+        border: 1px solid #334155 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    #template-studio-view .action-bar > div:first-child > div:nth-child(2) {
+        flex: 1 1 calc(100% - 56px) !important;
         min-width: 0 !important;
+        width: auto !important;
+    }
+    #template-studio-view .action-bar > div:first-child > div:nth-child(3) {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+        width: 100% !important;
     }
     
     /* Dark Mode Form Inputs for Top Bar */
-    #template-studio-view .action-bar label { color: #94A3B8 !important; font-size: 0.65rem !important; }
-    #studio-template-name { color: white !important; font-size: 0.9rem !important; border-bottom-color: #334155 !important; }
-    #studio-template-type { background: #0F172A !important; color: white !important; border-color: #334155 !important; font-size: 0.8rem !important; padding: 0.3rem !important; }
+    #template-studio-view .action-bar label {
+        color: #94A3B8 !important;
+        font-size: 0.65rem !important;
+        margin-bottom: 0.25rem !important;
+        display: block !important;
+    }
+    #studio-template-name {
+        color: #FFFFFF !important;
+        background: #0F172A !important;
+        border: 1px solid #334155 !important;
+        border-radius: 8px !important;
+        font-size: 16px !important;
+        font-weight: 600 !important;
+        padding: 0.5rem 0.75rem !important;
+        min-height: 42px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        -webkit-user-select: text !important;
+        user-select: text !important;
+        pointer-events: auto !important;
+    }
+    #studio-template-name:focus {
+        border-color: var(--primary) !important;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
+    }
+    #studio-template-type,
+    #template-studio-view .festos-for-studio-template-type {
+        background: #0F172A !important;
+        color: #FFFFFF !important;
+        border: 1px solid #334155 !important;
+        border-radius: 8px !important;
+        font-size: 15px !important;
+        padding: 0.45rem 0.75rem !important;
+        min-height: 42px !important;
+        height: 42px !important;
+        width: 100% !important;
+    }
+    #template-studio-view .festos-for-studio-template-type .festos-select-text {
+        color: #FFFFFF !important;
+    }
+    #template-studio-view .festos-for-studio-template-type .festos-select-chevron {
+        stroke: #94A3B8 !important;
+    }
 
    /* App-Style Editor Tool Grid */
     #template-studio-view .action-bar > .bulk-actions {
         display: grid !important;
-        grid-template-columns: repeat(4, 1fr) !important; /* 4 columns */
-        gap: 0.5rem !important;
-        padding: 0.5rem 0 0 0 !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.45rem !important;
+        padding: 0.25rem 0 0 0 !important;
+        margin-top: 0.15rem !important;
         width: 100% !important;
         overflow: visible !important;
     }
     
-    /* Top 4 Tools */
+    /* Individual Tool Buttons (Stack icon above text) */
     #template-studio-view .action-bar > .bulk-actions > .btn {
         width: 100% !important;
-        font-size: 0.65rem !important;
+        font-size: 0.66rem !important;
         font-weight: 700 !important;
-        padding: 0.5rem 0.2rem !important;
+        padding: 0.45rem 0.25rem !important;
         background: #334155 !important;
-        color: white !important;
-        border: none !important;
+        color: #FFFFFF !important;
+        border: 1px solid rgba(255,255,255,0.08) !important;
         border-radius: 8px !important;
-        min-height: 56px !important;
+        min-height: 50px !important;
         display: flex !important;
         flex-direction: column !important; 
         align-items: center !important;
         justify-content: center !important;
-        gap: 0.35rem !important;
+        gap: 0.3rem !important;
         white-space: normal !important; 
-        line-height: 1.1 !important;
+        line-height: 1.15 !important;
         text-align: center !important;
+        touch-action: manipulation !important;
     }
     
     #template-studio-view .action-bar > .bulk-actions > .btn i {
-        font-size: 1.15rem !important;
+        font-size: 1rem !important;
         margin: 0 !important;
     }
     
-    /* Bottom Row Left: Undo & Redo Wrapper */
+    /* Undo & Redo Wrapper */
     #template-studio-view .action-bar > .bulk-actions > .bulk-actions {
-        grid-column: span 2 !important; /* Take half the bottom row */
+        grid-column: span 2 !important;
         display: flex !important;
         flex-direction: row !important;
-        gap: 0.5rem !important;
+        gap: 0.45rem !important;
         margin: 0 !important;
         padding: 0 !important;
         border: none !important;
+        width: 100% !important;
     }
     
     #template-studio-view .action-bar > .bulk-actions > .bulk-actions > div {
-        display: flex !important; 
-        width: 100% !important;
-        gap: 0.5rem !important;
-        border: none !important; /* Remove right border */
-        padding: 0 !important;
-        margin: 0 !important;
+        display: contents !important; 
     }
     
     /* Undo & Redo Buttons */
     #template-studio-view .action-bar > .bulk-actions > .bulk-actions .btn {
         flex: 1 !important;
         flex-direction: row !important;
-        font-size: 1.1rem !important; /* Large visible icons */
+        font-size: 0.9rem !important;
         min-height: 44px !important;
         border-radius: 8px !important;
-        background: #1E293B !important;
+        background: #0F172A !important;
         border: 1px solid #334155 !important;
-        color: white !important;
+        color: #FFFFFF !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+        touch-action: manipulation !important;
+        padding: 0.4rem !important;
+        width: auto !important;
     }
-    
-    /* Force display of icons */
+    #template-studio-view .action-bar > .bulk-actions > .bulk-actions .btn:disabled {
+        opacity: 0.4 !important;
+    }
     #template-studio-view .action-bar > .bulk-actions > .bulk-actions .btn i {
         display: inline-block !important;
         margin: 0 !important;
     }
 
-    /* Bottom Row Right: Save Button */
-    #template-studio-view .action-bar > .bulk-actions > .btn-success { 
-        grid-column: span 2 !important; /* Take other half of bottom row */
-        flex-direction: row !important; 
-        font-size: 0.9rem !important;
-        font-weight: 700 !important;
-        min-height: 44px !important;
-        background: var(--primary) !important; 
-        border-radius: 8px !important;
-        gap: 0.5rem !important;
-    }
-    
-    /* Individual Tool Buttons (Stack icon above text) */
-    #template-studio-view .action-bar > .bulk-actions > .btn {
-        width: 100% !important;
-        font-size: 0.65rem !important;
-        font-weight: 700 !important;
-        padding: 0.5rem 0.2rem !important;
-        background: #334155 !important;
-        color: white !important;
-        border: none !important;
-        border-radius: 8px !important;
-        min-height: 56px !important;
-        display: flex !important;
-        flex-direction: column !important; 
-        align-items: center !important;
-        justify-content: center !important;
-        gap: 0.35rem !important;
-        white-space: normal !important; 
-        line-height: 1.1 !important;
-        text-align: center !important;
-    }
-    
-    #template-studio-view .action-bar > .bulk-actions > .btn i {
-        font-size: 1.15rem !important;
-        margin: 0 !important;
-    }
-    
-    
-    /* Remove borders/paddings from inline wrapper */
-    #template-studio-view .action-bar > .bulk-actions > .bulk-actions > div {
-        display: contents !important; 
-    }
-    
-    /* Revert undo/redo buttons to side-by-side icon + text */
-    #template-studio-view .action-bar > .bulk-actions > .bulk-actions .btn {
-        flex-direction: row !important;
-        font-size: 0.8rem !important;
-        min-height: 38px !important;
-        border-radius: 8px !important;
-        background: #1E293B !important;
-        border: 1px solid #334155 !important;
-    }
-
-    /* Save Button (Full width at bottom) */
+    /* Save Button (Full width at bottom of toolbar) */
     #template-studio-view .action-bar > .bulk-actions > .btn-success { 
         grid-column: 1 / -1 !important; 
         flex-direction: row !important; 
-        font-size: 0.95rem !important;
+        font-size: 0.92rem !important;
+        font-weight: 700 !important;
         min-height: 44px !important;
         background: var(--primary) !important; 
+        border-color: var(--primary) !important;
+        border-radius: 8px !important;
+        gap: 0.5rem !important;
     }
 
-    /* Reverse the layout: Put Canvas on top, Panels on bottom */
+    /* Put Canvas on top using CSS order (never column-reverse, which breaks mobile keyboard scrolling) */
     #template-studio-view .grid-2 {
         display: flex !important;
-        flex-direction: column-reverse !important; 
+        flex-direction: column !important; 
         gap: 0 !important;
-        flex: 1 1 0 !important; 
+        flex: none !important; 
+        height: auto !important;
         min-height: 0 !important; 
-        overflow-y: auto !important; 
+        overflow: visible !important; 
         background: #0F172A !important;
-        padding-bottom: 150px !important; 
+        padding-bottom: 120px !important; 
     }
 
     /* CANVAS AREA (Viewport) */
     #template-studio-view .grid-2 > .table-container:nth-child(2) {
-        flex: 0 0 45vh !important; 
+        order: -1 !important;
+        flex: none !important;
+        height: 42vh !important;
+        min-height: 240px !important;
+        max-height: 360px !important;
         width: 100% !important;
         border: none !important;
+        border-bottom: 1px solid #1E293B !important;
         border-radius: 0 !important;
         background: #000000 !important; 
-        padding: 0 !important;
+        padding: 0.5rem !important;
         position: relative !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+        overflow: hidden !important;
+    }
+    #studio-canvas {
+        touch-action: none !important;
     }
 
     #template-studio-view .grid-2 > .table-container:nth-child(2) > div:first-child { display: none !important; }
     
     /* Convert "Full Size" button to a neat icon */
     #template-studio-view .grid-2 > .table-container:nth-child(2) > .btn-dark {
-        top: 0.75rem !important;
-        right: 0.75rem !important;
+        top: 0.65rem !important;
+        right: 0.65rem !important;
         padding: 0 !important;
         border-radius: 50% !important;
-        width: 36px !important;
-        height: 36px !important;
+        width: 38px !important;
+        height: 38px !important;
+        min-height: 38px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        background: rgba(30, 41, 59, 0.8) !important;
+        background: rgba(30, 41, 59, 0.85) !important;
         backdrop-filter: blur(4px);
         color: white !important;
-        border: none !important;
+        border: 1px solid rgba(255,255,255,0.15) !important;
         font-size: 0 !important; 
-        z-index: 20 !important;
+        z-index: 15 !important;
     }
     #template-studio-view .grid-2 > .table-container:nth-child(2) > .btn-dark i { font-size: 1rem !important; margin: 0 !important; }
 
@@ -1353,9 +1403,9 @@ tr:hover td { background: var(--bg-main); }
         flex: none !important; 
         height: auto !important;
         max-height: none !important; 
-        background: #0B1120 !important; /* Deeper background makes the cards pop */
-        padding: 1.25rem 1rem !important; 
-        gap: 1.5rem !important; 
+        background: #0B1120 !important;
+        padding: 1rem 0.85rem !important; 
+        gap: 1rem !important; 
         display: flex !important;
         flex-direction: column !important;
     }
@@ -1365,7 +1415,7 @@ tr:hover td { background: var(--bg-main); }
         background: #1E293B !important; 
         border: 1px solid #334155 !important; 
         border-radius: 16px !important; 
-        overflow: hidden !important;
+        overflow: visible !important;
         margin-bottom: 0 !important;
         max-height: none !important; 
         height: auto !important; 
@@ -1376,7 +1426,8 @@ tr:hover td { background: var(--bg-main); }
         background: rgba(15, 23, 42, 0.4) !important; 
         color: #E2E8F0 !important; 
         border-bottom: 1px solid #334155 !important; 
-        padding: 1rem 1.25rem !important; 
+        border-radius: 16px 16px 0 0 !important;
+        padding: 0.9rem 1.1rem !important; 
         font-size: 0.85rem !important;
         font-weight: 800 !important;
         text-transform: uppercase !important;
@@ -1409,86 +1460,151 @@ tr:hover td { background: var(--bg-main); }
         flex-direction: row-reverse !important; 
         justify-content: space-between !important;
         align-items: center !important;
+        gap: 0.5rem !important;
+    }
+    #studio-layers-panel > div > div:nth-child(1) button {
+        padding: 0.45rem !important;
+        min-width: 36px !important;
+        min-height: 36px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
 
     /* Accommodate the new Checkboxes and Icons */
     #studio-layers-panel > div > div:nth-child(2) {
-        margin-right: 1rem !important;
+        margin-right: 0.75rem !important;
         width: auto !important;
         display: flex !important;
         align-items: center !important;
-        gap: 0.75rem !important;
+        gap: 0.65rem !important;
+    }
+    #studio-layers-panel input[type="checkbox"] {
+        width: 22px !important;
+        height: 22px !important;
+        flex-shrink: 0 !important;
     }
 
     /* --- STRUCTURED PROPERTIES PANEL --- */
     #studio-properties-panel { 
         background: transparent !important; 
-        padding: 1.25rem !important;
+        padding: 1rem !important;
         max-height: none !important; 
         overflow: visible !important; 
+    }
+    /* Preserve clean 2-col and 3-col property grids against aggressive .grid-2 overrides */
+    #studio-properties-panel > div[style*="grid-template-columns: 1fr 1fr"] {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+        width: 100% !important;
+    }
+    #studio-properties-panel > div[style*="grid-template-columns: 1fr auto 1fr"] {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+        gap: 0.65rem !important;
+        width: 100% !important;
+        align-items: end !important;
     }
 
     #studio-properties-panel h4 { 
         color: white !important; 
-        font-size: 1.15rem !important; 
+        font-size: 1.05rem !important; 
         margin-top: 0 !important; 
-        margin-bottom: 1.25rem !important; 
-        border-bottom: 1px dashed #334155 !important;
-        padding-bottom: 0.85rem !important;
+        margin-bottom: 0 !important; 
+        border-bottom: none !important;
+        padding-bottom: 0 !important;
     }
 
     /* Individual Property Boxes */
     #studio-properties-panel > div[style*="display: grid"] > div {
         background: #0F172A !important;
-        padding: 0.75rem !important;
+        padding: 0.65rem !important;
         border-radius: 10px !important;
         border: 1px solid #334155 !important;
         display: flex !important;
         flex-direction: column !important;
         justify-content: center !important;
+        min-width: 0 !important;
     }
 
-    /* The Aspect Ratio Lock Button */
-    #studio-properties-panel > div[style*="display: grid"] > button {
+    /* Aspect Ratio Lock Button (do not alter Delete button) */
+    #studio-properties-panel > div[style*="display: grid"] > button[onclick*="toggleAspectRatioLock"] {
         background: #0F172A !important;
         border: 1px solid #334155 !important;
         border-radius: 10px !important;
         color: var(--primary) !important;
-        min-height: 48px !important;
-        width: 100% !important;
+        height: 44px !important;
+        width: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
 
     /* Typography & Inputs */
     #studio-properties-panel label { 
         color: #94A3B8 !important; 
-        font-size: 0.7rem !important; 
+        font-size: 0.68rem !important; 
         font-weight: 800 !important; 
         letter-spacing: 0.5px !important;
-        margin-bottom: 0.5rem !important;
+        margin-bottom: 0.4rem !important;
     }
     
-    #studio-properties-panel input,
+    #studio-properties-panel input:not([type="checkbox"]):not([type="radio"]),
     #studio-properties-panel select { 
         background: #1E293B !important; 
-        color: white !important; 
+        color: #FFFFFF !important; 
         border: 1px solid #475569 !important; 
-        border-radius: 6px !important;
-        padding: 0.65rem 0.75rem !important;
+        border-radius: 8px !important;
+        padding: 0.55rem 0.7rem !important;
         font-weight: 600 !important;
-        font-size: 0.95rem !important;
+        font-size: 16px !important;
         width: 100% !important;
+        min-height: 42px !important;
+        box-sizing: border-box !important;
+        -webkit-user-select: text !important;
+        user-select: text !important;
+        pointer-events: auto !important;
+    }
+    #studio-properties-panel input[type="checkbox"],
+    #studio-properties-panel input[type="radio"] {
+        width: 22px !important;
+        height: 22px !important;
+        padding: 0 !important;
+        flex-shrink: 0 !important;
+        cursor: pointer !important;
+        pointer-events: auto !important;
+    }
+    #studio-properties-panel .festos-custom-select-trigger {
+        background: #1E293B !important;
+        color: #FFFFFF !important;
+        border: 1px solid #475569 !important;
+        border-radius: 8px !important;
+        min-height: 42px !important;
+        height: 42px !important;
+        padding: 0.45rem 0.75rem !important;
+        width: 100% !important;
+    }
+    #studio-properties-panel .festos-custom-select-trigger .festos-select-text {
+        color: #FFFFFF !important;
+    }
+    #studio-properties-panel .festos-custom-select-trigger .festos-select-chevron {
+        stroke: #94A3B8 !important;
     }
 
     #studio-properties-panel input[type="color"] {
-        padding: 0 !important;
-        height: 40px !important;
+        padding: 2px !important;
+        height: 42px !important;
+        min-height: 42px !important;
         cursor: pointer !important;
     }
     
-    #studio-properties-panel input:focus, 
+    #studio-properties-panel input:not([type="checkbox"]):focus, 
     #studio-properties-panel select:focus { 
         border-color: var(--primary) !important; 
-        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2) !important;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
     }
 
     /* Force elements that span multiple columns on desktop to full width on mobile */
@@ -1498,16 +1614,18 @@ tr:hover td { background: var(--bg-main); }
     }
 
     /* The Delete Button inside properties */
-    #studio-properties-panel .btn-outline { 
-        grid-column: 1 / -1 !important; /* Force to full width at bottom */
-        background: rgba(239, 68, 68, 0.1) !important; 
-        color: #EF4444 !important; 
-        border: 1px solid rgba(239, 68, 68, 0.3) !important; 
+    #studio-properties-panel button[onclick*="deleteStudioLayer"] { 
+        grid-column: 1 / -1 !important;
+        background: rgba(239, 68, 68, 0.14) !important; 
+        color: #F87171 !important; 
+        border: 1px solid rgba(239, 68, 68, 0.35) !important; 
         border-radius: 10px !important;
-        padding: 1rem !important;
+        padding: 0.85rem 1rem !important;
+        min-height: 46px !important;
+        width: 100% !important;
         font-weight: 700 !important;
         font-size: 0.95rem !important;
-        margin-top: 0.5rem !important;
+        margin-top: 0.25rem !important;
     }
     /* 8. Data Tables -> Mobile Cards */
     .table-container { background: transparent; border: none; box-shadow: none; overflow: visible; padding: 0; width: 100%; }
@@ -2155,6 +2273,12 @@ tr:hover td { background: var(--bg-main); }
     /* Show the Back button inside the Properties header */
     #template-studio-view.layer-active .mobile-back-btn {
         display: flex !important;
+        width: 36px !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        flex-shrink: 0 !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
     
     /* Remove duplicate bottom border on the properties header */
@@ -5029,15 +5153,15 @@ canvas {
                     <button class="btn btn-outline" id="filter-id_card" onclick="filterTemplateLibrary('id_card')" style="border-radius: 50px;">ID Cards</button>
                     <button class="btn btn-outline" id="filter-certificate" onclick="filterTemplateLibrary('certificate')" style="border-radius: 50px;">Certificates</button>
                 </div>
-                <div class="card-grid" id="saved-templates-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.5rem;">
+                <div class="card-grid" id="saved-templates-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 1.5rem;">
                     <p style="color: var(--text-muted);">Loading templates...</p>
                 </div>
             </div>
 
-            <div id="template-studio-view" style="display: none; animation: fadeUp 0.3s ease forwards;">
+            <div id="template-studio-view" style="display: none;">
                 <div class="action-bar" style="background: white; padding: 1rem 1.5rem; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); margin-bottom: 1.5rem;">
                     <div style="display: flex; gap: 1rem; align-items: center; flex: 1; flex-wrap: wrap;">
-                        <button class="btn btn-outline" onclick="closeTemplateStudio()" style="padding: 0.5rem; border-radius: 50%; width: 40px; height: 40px;"><i class="fa-solid fa-arrow-left"></i></button>
+                        <button type="button" class="btn btn-outline" onclick="closeTemplateStudio()" style="padding: 0.5rem; border-radius: 50%; width: 40px; height: 40px;"><i class="fa-solid fa-arrow-left"></i></button>
                         <div style="display: flex; flex-direction: column; flex: 1; min-width: 200px;">
                             <label style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted);">TEMPLATE NAME</label>
                             <input type="text" id="studio-template-name" placeholder="e.g. Dark Theme Individual Winner" style="border: none; border-bottom: 2px solid var(--border); font-size: 1.1rem; font-weight: 600; outline: none; padding: 0.25rem 0; background: transparent; color: var(--text-main);">
@@ -5054,7 +5178,7 @@ canvas {
                         </div>
                     </div>
                     <div class="bulk-actions" style="margin-top: 0.5rem; flex-wrap: wrap;">
-                        <input type="file" id="studio-bg-upload" accept="image/*, application/pdf, .pdf" style="display: none;" onchange="handleStudioUpload(event)">
+                        <input type="file" id="studio-bg-upload" accept="image/*, application/pdf, .pdf" style="position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;" onchange="handleStudioUpload(event)">
                         <button class="btn btn-outline" style="border-color: #10B981; color: #059669; font-weight: 700;" onclick="openAiTemplateModal(true)">
                             <i class="fa-solid fa-robot"></i> AI Auto-Template
                         </button>
@@ -5065,7 +5189,7 @@ canvas {
                             <i class="fa-solid fa-file-pdf" style="color: #EF4444;"></i> Upload Image / PDF
                         </button>
                         
-                        <input type="file" id="studio-element-upload" accept=".svg, .png, .jpg, .jpeg, .webp" style="display: none;" onchange="handleElementUpload(event)">
+                        <input type="file" id="studio-element-upload" accept=".svg, .png, .jpg, .jpeg, .webp, image/*" style="position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;" onchange="handleElementUpload(event)">
                         <button class="btn btn-outline" onclick="document.getElementById('studio-element-upload').click()">
                             <i class="fa-solid fa-shapes"></i> Add Element
                         </button>
@@ -5074,7 +5198,7 @@ canvas {
                             <i class="fa-solid fa-text-height"></i> Add Text
                         </button>
                         
-                        <input type="file" id="studio-font-upload" accept=".ttf, .otf, .woff, .woff2" style="display: none;" onchange="handleFontUpload(event)">
+                        <input type="file" id="studio-font-upload" accept=".ttf, .otf, .woff, .woff2" style="position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;" onchange="handleFontUpload(event)">
                         <button class="btn btn-outline" onclick="document.getElementById('studio-font-upload').click()">
                             <i class="fa-solid fa-font"></i> Add Font
                         </button>
@@ -7841,7 +7965,7 @@ canvas {
     </div>
 
 <!-- ================= FULL VIEW MODAL ================= -->
-<div id="fullViewModal" class="modal-overlay" style="z-index: 1050; padding: 2rem; background: rgba(17, 24, 39, 0.9);">
+<div id="fullViewModal" class="modal-overlay" style="z-index: 10050; padding: 1rem; background: rgba(17, 24, 39, 0.94); align-items: center !important;">
     <div style="position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;">
         
         <div style="width: 100%; display: flex; justify-content: flex-end; margin-bottom: 1rem;">

@@ -7332,6 +7332,14 @@ function updateActiveProperty(prop, value) {
     }
 }
 
+function escapeStudioAttr(val) {
+    return String(val === undefined || val === null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
 function renderPropertiesPanel() {
     const container = document.getElementById('studio-properties-panel');
     const studioView = document.getElementById('template-studio-view');
@@ -7358,7 +7366,7 @@ function renderPropertiesPanel() {
             groupNameInput = `
                 <div style="grid-column: span 2; margin-bottom: 1.25rem;">
                     <label style="font-size: 0.75rem; font-weight:700;">GROUP NAME</label>
-                    <input type="text" value="${studioActiveData.groups[groupId].name}" oninput="updateActiveProperty('groupName', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="text" value="${escapeStudioAttr(studioActiveData.groups[groupId].name)}" oninput="updateActiveProperty('groupName', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
                 </div>
             `;
         }
@@ -7370,11 +7378,11 @@ function renderPropertiesPanel() {
             const fd = studioActiveData.fields[firstTextKey];
             commonColor = fd.color; commonSize = fd.size; commonFont = fd.font; commonWeight = fd.weight; commonAlign = fd.align;
         }
-        const fonts = AVAILABLE_FONTS.map(f => `<option value="${f.value}" ${commonFont === f.value ? 'selected' : ''}>${f.name}</option>`).join('');
+        const fonts = AVAILABLE_FONTS.map(f => `<option value="${escapeStudioAttr(f.value)}" ${commonFont === f.value ? 'selected' : ''}>${f.name}</option>`).join('');
 
         container.innerHTML = `
             <div class="mobile-properties-header" style="display: flex; justify-content: flex-start; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px dashed #334155; padding-bottom: 0.85rem; gap: 0.75rem;">
-                <button class="btn btn-outline mobile-back-btn" style="padding: 0.4rem 0.6rem; border-radius: 8px; border: none; background: #334155; color: white; display: none;" onclick="multiSelectedLayers.clear(); studioActiveField = null; renderLayersPanel(); renderPropertiesPanel(); drawStudioCanvas();"><i class="fa-solid fa-arrow-left"></i></button>
+                <button type="button" class="btn btn-outline mobile-back-btn" style="padding: 0.4rem 0.6rem; border-radius: 8px; border: none; background: #334155; color: white; display: none;" onclick="multiSelectedLayers.clear(); studioActiveField = null; renderLayersPanel(); renderPropertiesPanel(); drawStudioCanvas();"><i class="fa-solid fa-arrow-left"></i></button>
                 <h4 style="color: white; font-size: 1.15rem; font-weight: 800; margin: 0;">${groupTitle}</h4>
             </div>
             
@@ -7391,18 +7399,17 @@ function renderPropertiesPanel() {
             </div>
 
             <label style="color: #94A3B8; font-size: 0.75rem; font-weight: 700; margin-bottom: 0.5rem; display: block;">ALIGNMENT TOOLS</label>
-            <div style="display: flex; background: #1E293B; border-radius: 8px; padding: 0.25rem; gap: 0.25rem; margin-bottom: 1rem; border: 1px solid #334155;">
-                <button class="btn btn-outline" style="flex:1; border:none; background:transparent; padding: 0.6rem 0; color: #E2E8F0;" onclick="alignSelected('left')"><i class="fa-solid fa-align-left" style="font-size: 1.1rem; margin:0;"></i></button>
-                <button class="btn btn-outline" style="flex:1; border:none; background:transparent; padding: 0.6rem 0; color: #E2E8F0;" onclick="alignSelected('center')"><i class="fa-solid fa-align-center" style="font-size: 1.1rem; margin:0;"></i></button>
-                <button class="btn btn-outline" style="flex:1; border:none; background:transparent; padding: 0.6rem 0; color: #E2E8F0;" onclick="alignSelected('right')"><i class="fa-solid fa-align-right" style="font-size: 1.1rem; margin:0;"></i></button>
-                <div style="width: 1px; background: #334155; margin: 0.25rem 0;"></div>
-                <button class="btn btn-outline" style="flex:1; border:none; background:transparent; padding: 0.6rem 0; color: #E2E8F0;" onclick="alignSelected('top')"><i class="fa-solid fa-object-group" style="transform: rotate(180deg); font-size: 1.1rem; margin:0;"></i></button>
-                <button class="btn btn-outline" style="flex:1; border:none; background:transparent; padding: 0.6rem 0; color: #E2E8F0;" onclick="alignSelected('middle')"><i class="fa-solid fa-arrows-up-down" style="font-size: 1.1rem; margin:0;"></i></button>
-                <button class="btn btn-outline" style="flex:1; border:none; background:transparent; padding: 0.6rem 0; color: #E2E8F0;" onclick="alignSelected('bottom')"><i class="fa-solid fa-object-group" style="font-size: 1.1rem; margin:0;"></i></button>
+            <div style="display: flex; flex-wrap: wrap; background: #1E293B; border-radius: 8px; padding: 0.25rem; gap: 0.25rem; margin-bottom: 1rem; border: 1px solid #334155;">
+                <button type="button" class="btn btn-outline" style="flex:1; min-width: 38px; min-height: 40px; border:none; background:transparent; padding: 0.5rem 0; color: #E2E8F0;" onclick="alignSelected('left')"><i class="fa-solid fa-align-left" style="font-size: 1.1rem; margin:0;"></i></button>
+                <button type="button" class="btn btn-outline" style="flex:1; min-width: 38px; min-height: 40px; border:none; background:transparent; padding: 0.5rem 0; color: #E2E8F0;" onclick="alignSelected('center')"><i class="fa-solid fa-align-center" style="font-size: 1.1rem; margin:0;"></i></button>
+                <button type="button" class="btn btn-outline" style="flex:1; min-width: 38px; min-height: 40px; border:none; background:transparent; padding: 0.5rem 0; color: #E2E8F0;" onclick="alignSelected('right')"><i class="fa-solid fa-align-right" style="font-size: 1.1rem; margin:0;"></i></button>
+                <button type="button" class="btn btn-outline" style="flex:1; min-width: 38px; min-height: 40px; border:none; background:transparent; padding: 0.5rem 0; color: #E2E8F0;" onclick="alignSelected('top')"><i class="fa-solid fa-object-group" style="transform: rotate(180deg); font-size: 1.1rem; margin:0;"></i></button>
+                <button type="button" class="btn btn-outline" style="flex:1; min-width: 38px; min-height: 40px; border:none; background:transparent; padding: 0.5rem 0; color: #E2E8F0;" onclick="alignSelected('middle')"><i class="fa-solid fa-arrows-up-down" style="font-size: 1.1rem; margin:0;"></i></button>
+                <button type="button" class="btn btn-outline" style="flex:1; min-width: 38px; min-height: 40px; border:none; background:transparent; padding: 0.5rem 0; color: #E2E8F0;" onclick="alignSelected('bottom')"><i class="fa-solid fa-object-group" style="font-size: 1.1rem; margin:0;"></i></button>
             </div>
             
             <div class="group-action-row" style="display: flex; width: 100%;">
-                <button class="btn ${isFormalGroup ? 'btn-danger' : 'btn-success'}" style="flex: 1; padding: 0.75rem; border-radius: 8px; font-weight: 700;" onclick="${isFormalGroup ? 'ungroupSelected()' : 'groupSelected()'}">
+                <button type="button" class="btn ${isFormalGroup ? 'btn-danger' : 'btn-success'}" style="flex: 1; padding: 0.75rem; border-radius: 8px; font-weight: 700;" onclick="${isFormalGroup ? 'ungroupSelected()' : 'groupSelected()'}">
                     <i class="fa-solid ${isFormalGroup ? 'fa-object-ungroup' : 'fa-object-group'}"></i> ${isFormalGroup ? 'Ungroup Selection' : 'Group Selected Layers'}
                 </button>
             </div>
@@ -7414,19 +7421,18 @@ function renderPropertiesPanel() {
     const key = studioActiveField;
     if (!key || !studioActiveData.fields[key]) return;
     
-    // [The rest of the standard single layer view remains identical to your current admin_2.js implementation]
     const data = studioActiveData.fields[key];
-    const fonts = AVAILABLE_FONTS.map(f => `<option value="${f.value}" ${data.font === f.value ? 'selected' : ''}>${f.name}</option>`).join('');
+    const fonts = AVAILABLE_FONTS.map(f => `<option value="${escapeStudioAttr(f.value)}" ${data.font === f.value ? 'selected' : ''}>${f.name}</option>`).join('');
 
     let specificHTML = '';
     if (data.isImage) {
         const lockIcon = data.aspectLocked ? 'fa-lock' : 'fa-lock-open';
-        const deleteBtn = data.isStaticElement ? `<button class="btn btn-outline" style="grid-column: span 3; border-color: var(--danger); color: var(--danger); margin-top: 0.5rem;" onclick="deleteStudioLayer('${key}')"><i class="fa-solid fa-trash"></i> Delete Element</button>` : '';
+        const deleteBtn = data.isStaticElement ? `<button type="button" class="btn btn-outline" style="grid-column: span 3; border-color: var(--danger); color: var(--danger); margin-top: 0.5rem;" onclick="deleteStudioLayer('${key}')"><i class="fa-solid fa-trash"></i> Delete Element</button>` : '';
 
         specificHTML = `
             <div style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.5rem; margin-top: 1rem; align-items: end;">
                 <div><label style="font-size: 0.75rem; font-weight:700;">WIDTH</label><input type="number" id="prop-w" value="${data.w}" oninput="updateActiveProperty('w', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}></div>
-                <button class="btn btn-outline" style="padding: 0.5rem; height: 35px; width: 35px; display: flex; justify-content: center; align-items: center;" onclick="toggleAspectRatioLock('${key}')" title="Toggle Aspect Ratio Lock"><i class="fa-solid ${lockIcon}"></i></button>
+                <button type="button" class="btn btn-outline" style="padding: 0.5rem; height: 35px; width: 35px; display: flex; justify-content: center; align-items: center;" onclick="toggleAspectRatioLock('${key}')" title="Toggle Aspect Ratio Lock"><i class="fa-solid ${lockIcon}"></i></button>
                 <div><label style="font-size: 0.75rem; font-weight:700;">HEIGHT</label><input type="number" id="prop-h" value="${data.h}" oninput="updateActiveProperty('h', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}></div>
                 <div style="grid-column: span 3;"><label style="font-size: 0.75rem; font-weight:700;">CORNER RADIUS</label><input type="number" id="prop-rad" value="${data.radius || 0}" oninput="updateActiveProperty('radius', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}></div>
                 ${deleteBtn}
@@ -7438,11 +7444,11 @@ function renderPropertiesPanel() {
             customTextHTML = `
                 <div style="grid-column: span 2;">
                     <label style="font-size: 0.75rem; font-weight:700;">TEXT CONTENT</label>
-                    <input type="text" value="${data.displayName}" oninput="updateActiveProperty('displayName', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}>
+                    <input type="text" id="prop-custom-text" value="${escapeStudioAttr(data.displayName)}" oninput="updateActiveProperty('displayName', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}>
                 </div>
             `;
         }
-        const deleteBtn = data.isCustom ? `<button class="btn btn-outline" style="grid-column: span 2; border-color: var(--danger); color: var(--danger); margin-top: 0.5rem;" onclick="deleteStudioLayer('${key}')"><i class="fa-solid fa-trash"></i> Delete Layer</button>` : '';
+        const deleteBtn = data.isCustom ? `<button type="button" class="btn btn-outline" style="grid-column: span 2; border-color: var(--danger); color: var(--danger); margin-top: 0.5rem;" onclick="deleteStudioLayer('${key}')"><i class="fa-solid fa-trash"></i> Delete Layer</button>` : '';
 
         specificHTML = `
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 1rem;">
@@ -7454,8 +7460,8 @@ function renderPropertiesPanel() {
                 <div><label style="font-size: 0.75rem; font-weight:700;">ALIGN</label><select onchange="updateActiveProperty('align', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}><option value="left" ${data.align==='left'?'selected':''}>Left</option><option value="center" ${data.align==='center'?'selected':''}>Center</option><option value="right" ${data.align==='right'?'selected':''}>Right</option></select></div>
                 <!-- 2-Line Text Split Control -->
                 <div style="grid-column: span 2; background: rgba(255,255,255,0.05); padding: 0.65rem; border-radius: 8px; border: 1px solid var(--border); margin-top: 0.25rem;">
-                    <div style="display: flex; align-items: center; justify-content: space-between;">
-                        <label style="font-size: 0.75rem; font-weight:700; margin: 0; cursor: pointer; color: white; display: flex; align-items: center; gap: 0.4rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                        <label for="prop-split-2lines" style="font-size: 0.75rem; font-weight:700; margin: 0; cursor: pointer; color: white; display: flex; align-items: center; gap: 0.4rem;">
                             <i class="fa-solid fa-arrows-split-up-and-left" style="color: var(--primary);"></i> SPLIT ACROSS 2 LINES
                         </label>
                         <input type="checkbox" id="prop-split-2lines" ${data.splitTwoLines ? 'checked' : ''} onchange="updateActiveProperty('splitTwoLines', this.checked); renderPropertiesPanel(); drawStudioCanvas();" style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--primary);">
@@ -7480,8 +7486,8 @@ function renderPropertiesPanel() {
 
     container.innerHTML = `
         <div class="mobile-properties-header" style="display: flex; justify-content: flex-start; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px dashed #334155; padding-bottom: 0.85rem; gap: 0.75rem;">
-            <button class="btn btn-outline mobile-back-btn" style="padding: 0.4rem 0.6rem; border-radius: 8px; border: none; background: #334155; color: white; display: none;" onclick="multiSelectedLayers.clear(); studioActiveField = null; renderLayersPanel(); renderPropertiesPanel(); drawStudioCanvas();"><i class="fa-solid fa-arrow-left"></i></button>
-            <h4 style="color: white; font-size: 1.15rem; font-weight: 800; margin: 0; text-transform: uppercase;">${data.displayName} ${data.locked ? '<i class="fa-solid fa-lock" style="color:#EF4444; font-size: 0.8rem; margin-left: 5px;"></i>' : ''}</h4>
+            <button type="button" class="btn btn-outline mobile-back-btn" style="padding: 0.4rem 0.6rem; border-radius: 8px; border: none; background: #334155; color: white; display: none;" onclick="multiSelectedLayers.clear(); studioActiveField = null; renderLayersPanel(); renderPropertiesPanel(); drawStudioCanvas();"><i class="fa-solid fa-arrow-left"></i></button>
+            <h4 style="color: white; font-size: 1.15rem; font-weight: 800; margin: 0; text-transform: uppercase;">${escapeStudioAttr(data.displayName)} ${data.locked ? '<i class="fa-solid fa-lock" style="color:#EF4444; font-size: 0.8rem; margin-left: 5px;"></i>' : ''}</h4>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
             <div><label style="font-size: 0.75rem; font-weight:700;">X POS</label><input type="number" id="prop-x" value="${data.x}" oninput="updateActiveProperty('x', this.value)" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;" ${data.locked ? 'disabled' : ''}></div>
@@ -7881,8 +7887,8 @@ function drawStudioCanvas() {
             }
 
             if (studioActiveField === key) {
-                ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#4F46E5'; ctx.lineWidth = 2;
-                const hSize = 14; 
+                ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#4F46E5'; ctx.lineWidth = Math.max(2, Math.round(canvas.width * 0.003));
+                const hSize = Math.max(18, Math.round(canvas.width * 0.022));
                 ctx.fillRect(data.x + data.w - (hSize/2), data.y + data.h - (hSize/2), hSize, hSize);
                 ctx.strokeRect(data.x + data.w - (hSize/2), data.y + data.h - (hSize/2), hSize, hSize);
             }
@@ -7916,17 +7922,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function onPointerDown(e) {
+        if (!studioActiveData || !studioActiveData.fields) return;
         const coords = getCoords(e);
         const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
         const scaleX = canvas.width / rect.width; 
         const scaleY = canvas.height / rect.height;
         const mouseX = (coords.x - rect.left) * scaleX; 
         const mouseY = (coords.y - rect.top) * scaleY;
+        const isTouch = e.type === 'touchstart';
 
         // 1. Single Element Resize (Only if ONE element is active and NOT locked)
-        if (multiSelectedLayers.size === 1 && studioActiveField && studioActiveData.fields[studioActiveField].isImage && !studioActiveData.fields[studioActiveField].locked) {
-            const data = studioActiveData.fields[studioActiveField];
-            const hitZone = 40; 
+        const activeLayerObj = studioActiveField ? studioActiveData.fields[studioActiveField] : null;
+        if (multiSelectedLayers.size === 1 && activeLayerObj && activeLayerObj.isImage && !activeLayerObj.locked) {
+            const data = activeLayerObj;
+            const hitZone = isTouch ? Math.max(40, 26 * scaleX) : Math.max(40, 16 * scaleX);
             
             if (mouseX >= data.x + data.w - hitZone && mouseX <= data.x + data.w + hitZone &&
                 mouseY >= data.y + data.h - hitZone && mouseY <= data.y + data.h + hitZone) {
@@ -7938,7 +7948,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 resizeStartX = mouseX;
                 resizeStartY = mouseY;
                 
-                if(e.type === 'touchstart') e.preventDefault(); 
+                if(isTouch) e.preventDefault(); 
                 return; 
             }
         }
@@ -7946,25 +7956,37 @@ document.addEventListener("DOMContentLoaded", () => {
         // 2. Multi-Hit Detection (Find what was clicked)
         let hit = null;
         const keys = Object.keys(studioActiveData.fields).reverse();
+        const touchPad = isTouch ? Math.max(24, 18 * scaleX) : 20;
         
         for(let key of keys) {
             const data = studioActiveData.fields[key];
-            if(!data.enabled) continue;
+            if(!data || !data.enabled) continue;
 
             if(data.isImage) {
-                if(mouseX >= data.x && mouseX <= data.x + data.w && mouseY >= data.y && mouseY <= data.y + data.h) {
+                if(mouseX >= data.x - (isTouch ? 12 * scaleX : 0) && mouseX <= data.x + data.w + (isTouch ? 12 * scaleX : 0) &&
+                   mouseY >= data.y - (isTouch ? 12 * scaleY : 0) && mouseY <= data.y + data.h + (isTouch ? 12 * scaleY : 0)) {
                     hit = key; break;
                 }
             } else {
                 const ctx = canvas.getContext('2d');
                 ctx.font = `${data.weight || 'bold'} ${data.size}px ${data.font}`;
-                const w = ctx.measureText(STUDIO_MOCK_DATA[key] || data.displayName).width;
-                const h = data.size; 
+                const txt = data.isCustom ? data.displayName : (STUDIO_MOCK_DATA[key] || data.displayName || '');
+                let w = ctx.measureText(txt).width;
+                let extraH = 0;
+                if (data.splitTwoLines && String(txt).includes(' ')) {
+                    const words = String(txt).trim().split(/\s+/);
+                    const sc = Math.max(1, Math.min(words.length - 1, parseInt(data.splitWordsFirstLine) || 1));
+                    const w1 = ctx.measureText(words.slice(0, sc).join(' ')).width;
+                    const w2 = ctx.measureText(words.slice(sc).join(' ')).width;
+                    w = Math.max(w1, w2);
+                    extraH = (data.lineGap !== undefined && data.lineGap !== null) ? Number(data.lineGap) : Math.round((data.size || 40) * 1.15);
+                }
+                const h = data.size || 40; 
                 let startX = data.x;
                 if(data.align === 'center') startX -= w/2;
                 if(data.align === 'right') startX -= w;
 
-                if(mouseX >= startX - 20 && mouseX <= startX + w + 20 && mouseY >= data.y - h - 20 && mouseY <= data.y + (h * 0.2) + 20) {
+                if(mouseX >= startX - touchPad && mouseX <= startX + w + touchPad && mouseY >= data.y - h - touchPad && mouseY <= data.y + extraH + (h * 0.25) + touchPad) {
                     hit = key; break;
                 }
             }
@@ -7998,7 +8020,7 @@ document.addEventListener("DOMContentLoaded", () => {
             // Map out drag offsets for ALL currently selected items
             dragStartPositions = {};
             multiSelectedLayers.forEach(k => {
-                if (!studioActiveData.fields[k].locked) {
+                if (studioActiveData.fields[k] && !studioActiveData.fields[k].locked) {
                     dragStartPositions[k] = {
                         offsetX: mouseX - studioActiveData.fields[k].x,
                         offsetY: mouseY - studioActiveData.fields[k].y
@@ -8006,7 +8028,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             });
             
-            if(e.type === 'touchstart') e.preventDefault(); 
+            if(isTouch) e.preventDefault(); 
         } else {
             multiSelectedLayers.clear();
             studioActiveField = null; 
@@ -8091,6 +8113,7 @@ document.addEventListener("DOMContentLoaded", () => {
     canvas.addEventListener('touchstart', onPointerDown, { passive: false });
     canvas.addEventListener('touchmove', onPointerMove, { passive: false });
     window.addEventListener('touchend', onPointerUp);
+    window.addEventListener('touchcancel', onPointerUp);
 });
 
 // --- 5. SAVING ---
@@ -10880,77 +10903,96 @@ async function handleElementUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
 
-    // Show a quick loading state on the button to let the admin know it's uploading
-    const uploadBtn = event.target.nextElementSibling; 
-    const originalText = uploadBtn.innerHTML;
-    uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
-    uploadBtn.disabled = true;
+    const uploadBtn = event.target.nextElementSibling || document.querySelector('#template-studio-view button[onclick*="studio-element-upload"]');
+    const originalText = uploadBtn ? uploadBtn.innerHTML : '';
+    if (uploadBtn) {
+        uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
+        uploadBtn.disabled = true;
+    }
 
-    try {
-        // 1. Upload to Supabase Storage
-        const fileExt = file.name.split('.').pop();
-        const fileName = `element_${Date.now()}.${fileExt}`;
-
-        const { data: uploadData, error: uploadError } = await supabaseClient.storage
-            .from('elements') // Pointing to the new bucket we created in SQL
-            .upload(fileName, file, { contentType: file.type });
-
-        if (uploadError) throw uploadError;
-
-        // 2. Get the permanent Public URL
-        const { data: publicUrlData } = supabaseClient.storage
-            .from('elements')
-            .getPublicUrl(fileName);
-
-        const publicUrl = publicUrlData.publicUrl;
-
-        // 3. Load the URL into the Studio Canvas
+    const addImageToStudio = (imgSrc) => {
         const img = new Image();
         img.crossOrigin = "Anonymous";
-        
         img.onload = function() {
             const key = 'Element_' + Date.now();
-            
-            // Scale down initially if the image is massive
-            let initialWidth = img.naturalWidth;
-            let initialHeight = img.naturalHeight;
+            let initialWidth = img.naturalWidth || 200;
+            let initialHeight = img.naturalHeight || 200;
             if (initialWidth > 300) {
                 initialHeight = initialHeight * (300 / initialWidth);
                 initialWidth = 300;
             }
 
-            // Inside handleElementUpload, update the properties:
+            saveHistoryState();
             studioActiveData.fields[key] = {
                 enabled: true,
-                displayName: file.name.substring(0, 15) + '...',
+                displayName: file.name.substring(0, 15) + (file.name.length > 15 ? '...' : ''),
                 x: 50,
                 y: 50,
                 w: Math.round(initialWidth),
                 h: Math.round(initialHeight),
                 isImage: true,
                 isStaticElement: true,
-                aspectLocked: true, // NEW: Default to locked
-                aspectRatio: initialWidth / initialHeight, // NEW: Store initial ratio
-                src: publicUrl, 
+                aspectLocked: true,
+                aspectRatio: initialWidth / Math.max(1, initialHeight),
+                src: imgSrc,
                 imgObj: img
             };
-            
+
             renderLayersPanel();
             selectStudioLayer(key);
-            
-            // Clear the input so the same file can be uploaded again if needed
-            document.getElementById('studio-element-upload').value = ''; 
+            const elInp = document.getElementById('studio-element-upload');
+            if (elInp) elInp.value = '';
         };
-        
-        img.src = publicUrl;
+        img.src = imgSrc;
+    };
 
+    try {
+        let finalUrl = null;
+        if (typeof supabaseClient !== 'undefined' && supabaseClient.storage) {
+            try {
+                const fileExt = (file.name.split('.').pop() || 'png').toLowerCase();
+                const fileName = `element_${Date.now()}.${fileExt}`;
+                const { error: uploadError } = await supabaseClient.storage
+                    .from('elements')
+                    .upload(fileName, file, { contentType: file.type || 'image/png' });
+
+                if (!uploadError) {
+                    const { data: publicUrlData } = supabaseClient.storage
+                        .from('elements')
+                        .getPublicUrl(fileName);
+                    finalUrl = publicUrlData?.publicUrl || null;
+                }
+            } catch (storageErr) {
+                console.warn("Element storage upload fallback:", storageErr);
+            }
+        }
+
+        if (!finalUrl) {
+            // Fallback to embedded compressed DataURL if storage bucket unavailable
+            const compressed = (typeof compressImageForStorage === 'function')
+                ? await compressImageForStorage(file, 900, 0.88)
+                : null;
+            if (compressed && compressed.dataUrl) {
+                finalUrl = compressed.dataUrl;
+            } else {
+                finalUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            }
+        }
+
+        addImageToStudio(finalUrl);
     } catch (err) {
         console.error("Upload error:", err);
-        showToast("Failed to upload element to cloud.", "error");
+        showToast("Failed to load element.", "error");
     } finally {
-        // Reset the button UI
-        uploadBtn.innerHTML = originalText;
-        uploadBtn.disabled = false;
+        if (uploadBtn) {
+            uploadBtn.innerHTML = originalText;
+            uploadBtn.disabled = false;
+        }
     }
 }
 
@@ -11042,51 +11084,62 @@ async function handleFontUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
 
-    // Show loading state
-    const uploadBtn = event.target.nextElementSibling;
-    const originalText = uploadBtn.innerHTML;
-    uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
-    uploadBtn.disabled = true;
+    const uploadBtn = event.target.nextElementSibling || document.querySelector('#template-studio-view button[onclick*="studio-font-upload"]');
+    const originalText = uploadBtn ? uploadBtn.innerHTML : '';
+    if (uploadBtn) {
+        uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
+        uploadBtn.disabled = true;
+    }
 
     try {
-        // 1. Upload to Supabase Storage
         const fileExt = file.name.split('.').pop();
         const safeName = file.name.replace(/[^a-zA-Z0-9]/g, '_').split('_')[0]; 
         const fileName = `font_${safeName}_${Date.now()}.${fileExt}`;
-        const familyName = `CustomFont_${Date.now()}`; // Unique internal CSS name
+        const familyName = `CustomFont_${Date.now()}`;
+        let fontUrl = null;
 
-        const { data: uploadData, error: uploadError } = await supabaseClient.storage
-            .from('fonts')
-            .upload(fileName, file, { contentType: file.type });
+        if (typeof supabaseClient !== 'undefined' && supabaseClient.storage) {
+            try {
+                const { error: uploadError } = await supabaseClient.storage
+                    .from('fonts')
+                    .upload(fileName, file, { contentType: file.type });
 
-        if (uploadError) throw uploadError;
+                if (!uploadError) {
+                    const { data: publicUrlData } = supabaseClient.storage
+                        .from('fonts')
+                        .getPublicUrl(fileName);
+                    fontUrl = publicUrlData?.publicUrl || null;
+                }
+            } catch (storageErr) {
+                console.warn("Font storage upload fallback:", storageErr);
+            }
+        }
 
-        // 2. Get Public URL
-        const { data: publicUrlData } = supabaseClient.storage
-            .from('fonts')
-            .getPublicUrl(fileName);
-        const publicUrl = publicUrlData.publicUrl;
+        if (!fontUrl) {
+            fontUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
 
-        // 3. Load the Font into the Browser natively
-        const customFont = new FontFace(familyName, `url(${publicUrl})`);
+        const customFont = new FontFace(familyName, `url(${fontUrl})`);
         const loadedFace = await customFont.load();
         document.fonts.add(loadedFace);
 
-        // 4. Add to the Global Dropdown list
         const displayName = file.name.split('.')[0].substring(0, 15);
         AVAILABLE_FONTS.push({ name: `⭐ ${displayName}`, value: familyName });
 
-        // 5. Save the font data into the template state so it persists in the database
         if (!studioActiveData.customFonts) studioActiveData.customFonts = [];
         studioActiveData.customFonts.push({ 
             name: `⭐ ${displayName}`, 
             family: familyName, 
-            url: publicUrl 
+            url: fontUrl 
         });
 
-        // 6. Automatically apply the new font to the currently selected text layer (if any)
-        if (studioActiveField && !studioActiveData.fields[studioActiveField].isImage) {
-            saveHistoryState(); // From your undo/redo engine
+        if (studioActiveField && studioActiveData.fields[studioActiveField] && !studioActiveData.fields[studioActiveField].isImage) {
+            saveHistoryState();
             studioActiveData.fields[studioActiveField].font = familyName;
         }
 
@@ -11096,11 +11149,13 @@ async function handleFontUpload(event) {
 
     } catch (err) {
         console.error("Font upload error:", err);
-        showToast("Failed to upload font.", "error");
+        showToast("Failed to load custom font.", "error");
     } finally {
-        uploadBtn.innerHTML = originalText;
-        uploadBtn.disabled = false;
-        event.target.value = ''; // Reset input
+        if (uploadBtn) {
+            uploadBtn.innerHTML = originalText;
+            uploadBtn.disabled = false;
+        }
+        event.target.value = '';
     }
 }
 
