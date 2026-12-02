@@ -674,6 +674,7 @@ function switchTab(tabId) {
         else if (tabId === 'point-settings') loadPointSettings(); 
         else if (tabId === 'branding-settings') loadBrandingSettings();
         else if (tabId === 'participant-points') loadParticipantPoints();
+        else if (tabId === 'participant-reports') { if (typeof window.initMasterPositionReports === 'function') window.initMasterPositionReports(); }
         else if (tabId === 'admin-appeals') loadAdminAppeals(); 
         else if (tabId === 'display-control') {
             loadDisplaySettings();

@@ -691,6 +691,7 @@
         <div class="nav-item" onclick="switchTab('competitions')" title="Live Tracking"><i class="fa-solid fa-satellite-dish"></i> <span class="nav-label">TRACKING</span></div>
         <div class="nav-item" onclick="switchTab('assignments')" title="Candidate Assignments"><i class="fa-solid fa-clipboard-check"></i> <span class="nav-label">ASSIGN</span></div>
         <div class="nav-item" onclick="switchTab('results')" title="Participant Results"><i class="fa-solid fa-trophy"></i> <span class="nav-label">RESULTS</span></div>
+        <div class="nav-item" onclick="switchTab('status-reports')" title="All Participant Status & Reports"><i class="fa-solid fa-file-contract"></i> <span class="nav-label">STATUS &amp; REPORTS</span></div>
         <div class="nav-item" onclick="switchTab('appeals')" title="Appeals Hub" style="border:none; background:transparent; width:100%; text-align:left;"><i class="fa-solid fa-scale-balanced"></i> <span class="nav-label">GRIEVANCES</span></div>
         <div style="margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--border);">
             <div class="nav-item" onclick="openScanModal()" title="Attendance QR Scanner"><i class="fa-solid fa-qrcode"></i> <span class="nav-label">SCAN PORTAL</span></div>
@@ -807,6 +808,7 @@
                 <div class="bulk-actions-wrapper" style="display: flex; gap: 0.75rem; flex-wrap: wrap; flex: 1; justify-content: flex-end;">
                     <button class="btn btn-primary" id="btn-add-member" onclick="openAddMemberModal()"><i class="fa-solid fa-user-plus"></i> ADD NEW MEMBER</button>
                     <button class="btn btn-outline" onclick="exportTeamParticipantListPDF()"><i class="fa-solid fa-file-pdf" style="color: var(--danger);"></i> PARTICIPANTS PDF</button>
+                    <button class="btn btn-outline" onclick="exportTeamDirectoryCSV()"><i class="fa-solid fa-file-csv" style="color: var(--success);"></i> DIRECTORY CSV</button>
                     <button class="btn btn-outline" onclick="exportTeamProgramListPDF()"><i class="fa-solid fa-file-pdf" style="color: var(--primary);"></i> PROGRAM LIST PDF</button>
                 </div>
             </div>
@@ -1070,6 +1072,8 @@
                     <p style="color: var(--text-muted); font-weight: 500;">OFFICIAL SCORES, RANKS, MEDALS & POINTS EARNED BY YOUR PARTICIPANTS.</p>
                 </div>
                 <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                    <button class="btn btn-outline" onclick="switchTab('status-reports')" title="View Complete Squad Status & Position Summary"><i class="fa-solid fa-file-contract" style="color: var(--primary);"></i> ALL STATUS &amp; EXPORTS</button>
+                    <button class="btn btn-outline" onclick="exportTeamResultsCSV()" title="Download Official Results CSV"><i class="fa-solid fa-file-csv" style="color: var(--success);"></i> RESULTS CSV</button>
                     <button class="btn btn-outline" onclick="printTeamResultsReport()" title="Print Team Results Sheet"><i class="fa-solid fa-print"></i> PRINT REPORT</button>
                     <button class="btn btn-outline" onclick="syncTeamResults(true)" title="Refresh Results"><i class="fa-solid fa-rotate-right"></i> REFRESH</button>
                 </div>
@@ -1177,6 +1181,115 @@
             </div>
         </div>
 
+        <!-- ALL PARTICIPANT STATUS & REPORTS -->
+        <div id="status-reports" class="content-section">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h2 style="margin-bottom: 0.25rem;">ALL PARTICIPANT STATUS &amp; REPORTS</h2>
+                    <p style="color: var(--text-muted); font-weight: 500;">COMPLETE OVERVIEW OF EVERY PARTICIPANT, ENROLLED COMPETITIONS, LIVE STAGES, POSITIONS, GRADES &amp; DOWNLOADS.</p>
+                </div>
+                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline" onclick="renderTMStatusReports()"><i class="fa-solid fa-rotate-right"></i> REFRESH</button>
+                    <button type="button" class="btn btn-outline" onclick="openTMStatusPreviewModal()" style="color: #4338CA; border-color: #A5B4FC;"><i class="fa-solid fa-eye"></i> PREVIEW</button>
+                    <button type="button" class="btn btn-outline" onclick="exportTMStatusCSV()" style="color: #059669; border-color: #6EE7B7;"><i class="fa-solid fa-file-csv"></i> CSV</button>
+                    <button type="button" class="btn btn-primary" onclick="exportTMStatusPDF()"><i class="fa-solid fa-file-pdf"></i> DOWNLOAD PDF</button>
+                </div>
+            </div>
+
+            <!-- STATUS KPI CARDS -->
+            <div class="stat-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 1.5rem; gap: 1rem;">
+                <div class="stat-card" style="padding: 1.1rem;">
+                    <h3 style="font-size: 0.72rem;">SQUAD PARTICIPANTS</h3>
+                    <div class="value" id="tms-kpi-students" style="font-size: 1.65rem;">0</div>
+                </div>
+                <div class="stat-card" style="padding: 1.1rem;">
+                    <h3 style="font-size: 0.72rem;">EVENT ENTRIES</h3>
+                    <div class="value" id="tms-kpi-entries" style="font-size: 1.65rem; color: var(--primary);">0</div>
+                </div>
+                <div class="stat-card" style="padding: 1.1rem; background: #FFFBEB; border-color: #FCD34D;">
+                    <h3 style="font-size: 0.72rem; color: #92400E;">MEDALS (1ST / 2ND / 3RD)</h3>
+                    <div class="value" id="tms-kpi-medals" style="font-size: 1.5rem; color: #B45309;">0 / 0 / 0</div>
+                </div>
+                <div class="stat-card" style="padding: 1.1rem;">
+                    <h3 style="font-size: 0.72rem;">NO TOP 3 POSITION</h3>
+                    <div class="value" id="tms-kpi-nopos" style="font-size: 1.65rem; color: #DC2626;">0</div>
+                </div>
+                <div class="stat-card" style="padding: 1.1rem;">
+                    <h3 style="font-size: 0.72rem;">ZERO EVENTS</h3>
+                    <div class="value" id="tms-kpi-zero" style="font-size: 1.65rem; color: #D97706;">0</div>
+                </div>
+                <div class="stat-card" style="padding: 1.1rem; background: #ECFDF5; border-color: #A7F3D0;">
+                    <h3 style="font-size: 0.72rem; color: #065F46;">TEAM POINTS</h3>
+                    <div class="value" id="tms-kpi-points" style="font-size: 1.65rem; color: #047857;">0</div>
+                </div>
+            </div>
+
+            <!-- VIEW MODE + FILTERS -->
+            <div class="controls-bar" style="display: flex; justify-content: space-between; align-items: center; background: transparent; padding: 0; box-shadow: none; border: none; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-primary tms-view-btn" data-view="participant" onclick="setTMStatusViewMode('participant')" style="border-radius: 50px;"><i class="fa-solid fa-users"></i> PARTICIPANT FULL STATUS</button>
+                    <button type="button" class="btn btn-outline tms-view-btn" data-view="entry" onclick="setTMStatusViewMode('entry')" style="border-radius: 50px;"><i class="fa-solid fa-table-list"></i> COMPETITION-WISE MATRIX</button>
+                </div>
+                <span class="badge badge-info" id="tms-matching-count">0 MATCHING</span>
+            </div>
+
+            <div class="controls-bar" style="margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.85rem; align-items: center;">
+                <div class="search-box" style="flex: 1.5; min-width: 210px;">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="tms-search-input" placeholder="SEARCH PARTICIPANT, CHEST ID, EVENT..." onkeyup="onTMStatusFilterChange()">
+                </div>
+                <div class="filter-box" style="flex: 1; min-width: 160px;">
+                    <select id="tms-filter-cat" onchange="onTMStatusFilterChange()">
+                        <option value="all">ALL CATEGORIES</option>
+                    </select>
+                </div>
+                <div class="filter-box" style="flex: 1.2; min-width: 180px;">
+                    <select id="tms-filter-comp" onchange="onTMStatusFilterChange()">
+                        <option value="all">ALL COMPETITIONS</option>
+                    </select>
+                </div>
+                <div class="filter-box" style="flex: 1.2; min-width: 190px;">
+                    <select id="tms-filter-status" onchange="onTMStatusFilterChange()">
+                        <option value="all">ALL STATUSES &amp; POSITIONS</option>
+                        <option value="winners">TOP 3 WINNERS (1ST, 2ND, 3RD)</option>
+                        <option value="p1">1ST PLACE ONLY</option>
+                        <option value="p2">2ND PLACE ONLY</option>
+                        <option value="p3">3RD PLACE ONLY</option>
+                        <option value="no_pos">DIDN'T GET TOP 3 POSITION</option>
+                        <option value="graded">GRADED (A+, A, B, C)</option>
+                        <option value="awaiting">AWAITING RESULTS / PENDING</option>
+                        <option value="absent">MARKED ABSENT</option>
+                        <option value="zero">ZERO ENROLLMENTS (0 EVENTS)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead id="tms-table-thead"></thead>
+                    <tbody id="tms-table-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- TM STATUS REPORT PREVIEW MODAL -->
+    <div id="tmsPreviewModal" class="modal-overlay" style="z-index: 3000;">
+        <div class="modal" style="max-width: 1100px; width: 96%; max-height: 92vh; display: flex; flex-direction: column; padding: 1.25rem;">
+            <div class="modal-header" style="border-bottom: 1px solid var(--border); padding-bottom: 0.85rem; margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.65rem;">
+                <div>
+                    <h2 style="margin: 0; font-size: 1.2rem; font-weight: 800;">TEAM PARTICIPANT STATUS PREVIEW</h2>
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">REVIEW COMPLETE REPORT BEFORE DOWNLOADING PDF OR CSV.</div>
+                </div>
+                <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline" onclick="exportTMStatusCSV()" style="color: #059669; border-color: #6EE7B7;"><i class="fa-solid fa-file-csv"></i> CSV</button>
+                    <button type="button" class="btn btn-primary" onclick="exportTMStatusPDF()"><i class="fa-solid fa-file-pdf"></i> DOWNLOAD PDF</button>
+                    <button type="button" class="btn btn-outline" onclick="closeTMStatusPreviewModal()"><i class="fa-solid fa-xmark"></i> CLOSE</button>
+                </div>
+            </div>
+            <div id="tms-preview-sheet-host" style="overflow: auto; flex: 1; background: #F1F5F9; padding: 1rem; border-radius: 10px;"></div>
+        </div>
     </div>
 
     <!-- Modals -->
@@ -1374,6 +1487,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="id-badge-engine.js" defer></script>
     <script src="team-manager.js" defer></script>
+    <script src="team-status-reports.js?v=1.0.0" defer></script>
         <script src="custom-pickers.js?v=4.4.3"></script>
 </body>
 </html>

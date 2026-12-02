@@ -206,6 +206,11 @@ function switchTab(tabId) {
             window.renderTeamResults();
         }
     }
+    if (tabId === 'status-reports') {
+        if (typeof window.renderTMStatusReports === 'function') {
+            window.renderTMStatusReports();
+        }
+    }
 
     const mainContent = document.querySelector('.main-content');
     if(mainContent) mainContent.scrollTop = 0;
@@ -566,9 +571,16 @@ async function fetchAllData(forceFresh = false, isBackgroundSync = false) {
         globalAssignments = assignsRes?.data || [];
         const judgements = judgementsRes?.data || [];
         globalJudgements = judgements;
+        window.globalAssignments = globalAssignments;
+        window.globalJudgements = globalJudgements;
+        window.systemSettings = systemSettings;
+        window.myTeamId = myTeamId;
         try {
             computeTeamResults();
             populateResultsCategoryDropdown();
+            if (typeof window.renderTMStatusReports === 'function' && document.getElementById('status-reports')?.classList.contains('active')) {
+                window.renderTMStatusReports();
+            }
         } catch(e) {
             console.error('Error computing team results:', e);
         }
@@ -4725,6 +4737,10 @@ window.syncTeamResults = async function(forceFresh = true) {
             globalJudgements = [];
         }
         computeTeamResults();
+        window.globalJudgements = globalJudgements;
+        if (typeof window.renderTMStatusReports === 'function' && document.getElementById('status-reports')?.classList.contains('active')) {
+            window.renderTMStatusReports();
+        }
         renderTeamResults();
         saveDashboardToCache();
         showToast('Results synced successfully!', 'success');
