@@ -9423,12 +9423,18 @@ async function loadParticipantPoints() {
 
         // Initialize Team Totals
         (teamsList || []).forEach(t => {
-            teamResults[t.id] = { team: t, breakdown: [], totalPoints: 0, participantCount: 0 };
+            teamResults[t.id] = { team: t, breakdown: [], totalPoints: 0, participantCount: 0, participantsByCat: {} };
         });
 
         // Pre-count total participants per team
         (participants || []).forEach(p => {
-            if (p.team_id && teamResults[p.team_id]) teamResults[p.team_id].participantCount++;
+            if (p.team_id && teamResults[p.team_id]) {
+                teamResults[p.team_id].participantCount++;
+                if (p.category_id) {
+                    const cid = String(p.category_id);
+                    teamResults[p.team_id].participantsByCat[cid] = (teamResults[p.team_id].participantsByCat[cid] || 0) + 1;
+                }
+            }
         });
 
         // CRITICAL: Base Points Ledger (Team Ledger & Participant Ledger) on published results when available,
@@ -9497,6 +9503,7 @@ async function loadParticipantPoints() {
                         teamResults[tId].breakdown.push({
                             compName: comp.name,
                             compCat: comp.categories?.name || 'General',
+                            compCatId: comp.category_id || comp.categories?.id || '',
                             mark: p.mark.toFixed(2),
                             maxMark: comp.max_mark || 100,
                             grade: grade,
@@ -9539,6 +9546,7 @@ async function loadParticipantPoints() {
                                 uniqueId: pData?.unique_id || 'ID',
                                 compName: comp.name,
                                 compCat: compCat.name || 'Category',
+                                compCatId: comp.category_id || compCat.id || '',
                                 mark: p.mark.toFixed(2),
                                 maxMark: comp.max_mark || 100,
                                 grade: grade,
@@ -9551,6 +9559,7 @@ async function loadParticipantPoints() {
                             teamResults[tId].breakdown.push({
                                 compName: comp.name,
                                 compCat: compCat.name || 'General',
+                                compCatId: comp.category_id || compCat.id || '',
                                 mark: p.mark.toFixed(2), 
                                 maxMark: comp.max_mark || 100,
                                 grade: grade, 
@@ -9633,6 +9642,7 @@ async function loadParticipantPoints() {
         if (typeof updateAuditBadgeCounts === 'function') updateAuditBadgeCounts();
 
         populateDropdownSafe('filterPointsCategory', categoriesList);
+        populateDropdownSafe('filterTeamPointsCategory', categoriesList);
         populateDropdownSafe('filterPointsTeam', teamsList);
         populateDropdownSafe('filterSpecialCategory', categoriesList);
         populateDropdownSafe('filterSpecialTeam', teamsList);
@@ -9683,6 +9693,8 @@ function switchPointsView(view) {
     const onstageCont = document.getElementById('onstage-points-container');
     if (onstageCont) onstageCont.style.display = 'none';
     document.getElementById('ind-filters').style.display = 'none';
+    const teamFiltersEl = document.getElementById('team-filters');
+    if (teamFiltersEl) teamFiltersEl.style.display = 'none';
     
     // Manage Export Button Visibility
     const exportBtn = document.getElementById('btn-export-points');
@@ -9699,6 +9711,7 @@ function switchPointsView(view) {
     } else if (view === 'team') {
         document.getElementById('btn-view-team').className = 'btn btn-primary';
         document.getElementById('team-points-container').style.display = 'block';
+        if (teamFiltersEl) teamFiltersEl.style.display = 'flex';
         if (exportBtn) {
             exportBtn.style.display = 'inline-flex';
             exportBtn.setAttribute('onclick', 'bulkExportTeamPointsPDF()');
@@ -10289,18 +10302,55 @@ function renderSpecialLedger(type) {
     filterSpecialLedger();
 }
 
+// Compute category-scoped Team Ledger view (single shared helper for table, modal, and PDF)
+function getFilteredTeamPointEntry(t, selectedCatId) {
+    if (!selectedCatId) return { ...t, categoryName: '' };
+    const catObj = (categoriesList || []).find(c => String(c.id) === String(selectedCatId));
+    const catNameLower = (catObj?.name || '').toLowerCase().trim();
+    const matchesCat = (item) => {
+        if (item.compCatId && String(item.compCatId) === String(selectedCatId)) return true;
+        return !!(catNameLower && item.compCat && item.compCat.toLowerCase().trim() === catNameLower);
+    };
+    const filteredBreakdown = (t.breakdown || []).filter(matchesCat);
+    const filteredDeductions = (t.deductions || []).filter(matchesCat);
+    const totalPoints = filteredBreakdown.reduce((sum, b) => sum + (Number(b.totalPts) || 0), 0);
+    const totalDeductions = filteredDeductions.reduce((sum, d) => sum + (Number(d.totalPts) || 0), 0);
+    const participantCount = (t.participantsByCat && t.participantsByCat[String(selectedCatId)] !== undefined)
+        ? t.participantsByCat[String(selectedCatId)]
+        : t.participantCount;
+    return {
+        ...t,
+        breakdown: filteredBreakdown,
+        deductions: filteredDeductions,
+        totalPoints,
+        totalDeductions,
+        grossPoints: totalPoints + totalDeductions,
+        participantCount,
+        categoryName: catObj?.name || ''
+    };
+}
+
 // Render Team Table
 function renderTeamPointsTable() {
     const tbody = document.getElementById('team-points-tbody');
     if(!tbody) return;
     tbody.innerHTML = '';
 
-    if (teamPointsList.length === 0) {
+    const selectedCatId = document.getElementById('filterTeamPointsCategory')?.value || '';
+    const searchQuery = (document.getElementById('searchTeamPointsInput')?.value || '').trim().toLowerCase();
+
+    const filteredTeams = (teamPointsList || [])
+        .map(t => getFilteredTeamPointEntry(t, selectedCatId))
+        .filter(t => !searchQuery || (t.team?.name || '').toLowerCase().includes(searchQuery))
+        .sort((a, b) => b.totalPoints - a.totalPoints);
+
+    if (filteredTeams.length === 0) {
         tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-muted);">No records found.</td></tr>`;
         return;
     }
 
-    teamPointsList.forEach((t, i) => {
+    filteredTeams.forEach((t, i) => {
+        const catTag = t.categoryName ? `<span class="badge" style="margin-left:6px; background:var(--primary-light); color:var(--primary); font-size:0.7rem;">${t.categoryName}</span>` : '';
         let rankBadge = i === 0 ? '<i class="fa-solid fa-crown" style="color: #F59E0B; margin-right: 5px;"></i>' : '';
         let deductionNotice = '';
         if (t.totalDeductions > 0) {
@@ -10316,7 +10366,7 @@ function renderTeamPointsTable() {
         tbody.innerHTML += `
             <tr>
                 <td class="checkbox-cell"><input type="checkbox" class="row-cb" value="${t.team.id}" ${globalSelections['team-points-tbody']?.has(t.team.id) ? 'checked' : ''} onchange="handleRowSelection('team-points-tbody', this.value, this.checked)"></td>
-                <td style="font-weight: 800; font-size: 1.15rem; color: var(--text-main);">${rankBadge}${t.team.name}</td>
+                <td style="font-weight: 800; font-size: 1.15rem; color: var(--text-main);">${rankBadge}${t.team.name}${catTag}</td>
                 <td style="color: var(--text-muted); font-weight: 600;"><i class="fa-solid fa-users" style="margin-right: 5px;"></i>${t.participantCount} Enrolled</td>
                 <td>
                     <div style="font-weight: 900; color: var(--primary); font-size: 1.25rem;">${t.totalPoints} <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">PTS</span></div>
@@ -10332,8 +10382,10 @@ function renderTeamPointsTable() {
 
 // Modal Preview for Team
 function viewTeamPointDetails(teamId) {
-    const t = teamPointsList.find(x => x.team.id === teamId);
-    if (!t) return;
+    const rawTeam = teamPointsList.find(x => x.team.id === teamId);
+    if (!rawTeam) return;
+    const selectedCatId = document.getElementById('filterTeamPointsCategory')?.value || '';
+    const t = getFilteredTeamPointEntry(rawTeam, selectedCatId);
 
    let trs = t.breakdown.length > 0 ? t.breakdown.map((b, i) => `
         <tr>
@@ -10347,7 +10399,7 @@ function viewTeamPointDetails(teamId) {
         </tr>
     `).join('') : `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 1rem;">No points earned yet.</td></tr>`;
 
-    document.getElementById('listModalTitle').innerText = 'Team Championship Ledger';
+    document.getElementById('listModalTitle').innerText = t.categoryName ? `Team Championship Ledger (${t.categoryName})` : 'Team Championship Ledger';
     
     let deductionsTrs = '';
     if (t.deductions && t.deductions.length > 0) {
@@ -10413,7 +10465,12 @@ function viewTeamPointDetails(teamId) {
 // PDF Generation for Team Championship Ledger
 async function bulkExportTeamPointsPDF() {
     const ids = getSelectedIds('team-points-tbody');
-    let targetList = ids.length > 0 ? teamPointsList.filter(t => ids.includes(t.team.id)) : teamPointsList;
+    const selectedCatId = document.getElementById('filterTeamPointsCategory')?.value || '';
+    const searchQuery = (document.getElementById('searchTeamPointsInput')?.value || '').trim().toLowerCase();
+    const baseList = ids.length > 0
+        ? teamPointsList.filter(t => ids.includes(t.team.id))
+        : teamPointsList.filter(t => !searchQuery || (t.team?.name || '').toLowerCase().includes(searchQuery));
+    let targetList = baseList.map(t => getFilteredTeamPointEntry(t, selectedCatId)).sort((a, b) => b.totalPoints - a.totalPoints);
     
     if (targetList.length === 0) return showToast("No teams to export", "error");
     
@@ -10443,7 +10500,7 @@ async function bulkExportTeamPointsPDF() {
         const headerHtml = (typeof window.festosGetPDFHeaderHTML === 'function')
             ? window.festosGetPDFHeaderHTML('TEAM CHAMPIONSHIP LEDGER', activeFid, {
                 badge: `TEAM ${index + 1} OF ${targetList.length}`,
-                subtitle: `OFFICIAL CHAMPIONSHIP AUDIT &bull; ${t.participantCount} STUDENTS`
+                subtitle: `${t.categoryName ? 'CATEGORY: ' + t.categoryName.toUpperCase() + ' &bull; ' : ''}OFFICIAL CHAMPIONSHIP AUDIT &bull; ${t.participantCount} STUDENTS`
             })
             : getPDFHeaderHTML('Team Championship Ledger');
 

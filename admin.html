@@ -5701,6 +5701,19 @@ canvas {
                 <div id="points-pagination" style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; background: var(--bg-main); border-top: 1px solid var(--border);"></div>
             </div>
 
+            <!-- Search/Filters (For Team Ledger View) -->
+            <div class="controls-bar" id="team-filters" style="display: none;">
+                <div class="search-box" style="flex: 1.5; min-width: 220px;">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="searchTeamPointsInput" placeholder="Search team name..." onkeyup="renderTeamPointsTable()">
+                </div>
+                <div class="filter-box" style="flex: 1; min-width: 200px;">
+                    <select id="filterTeamPointsCategory" onchange="renderTeamPointsTable()">
+                        <option value="">All Categories</option>
+                    </select>
+                </div>
+            </div>
+
             <!-- Team Ledger Table -->
             <div class="table-container" id="team-points-container" style="display: none;">
                 <table>
