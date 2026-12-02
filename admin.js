@@ -799,19 +799,24 @@ async function loadAdminDashboard() {
             schedDataVal,
             { data: teamsData },
             { data: judgementsData },
-            { data: participantsData }
+            { data: participantsData },
+            _pointSettingsIgnored,
+            { data: dashEnrollmentsData },
+            { data: dashCategoriesData }
         ] = await Promise.all([
             festQuery(supabaseClient.from('competitions').select('*', { count: 'exact', head: true })),
             festQuery(supabaseClient.from('participants').select('*', { count: 'exact', head: true })),
             festQuery(supabaseClient.from('categories').select('*', { count: 'exact', head: true })),
             festQuery(supabaseClient.from('teams').select('*', { count: 'exact', head: true })),
             festQuery(supabaseClient.from('participant_competitions').select('*', { count: 'exact', head: true })),
-            festQuery(supabaseClient.from('competitions').select('id, name, status, award_type, is_group, max_mark, max_participants, categories(id, name, is_general), stages(name)')),
+            festQuery(supabaseClient.from('competitions').select('*, categories(id, name, is_general), stages(name)')),
             window.festosGetSetting ? window.festosGetSetting('master_schedule') : supabaseClient.from('settings').select('value').eq('id', 'master_schedule').maybeSingle().then(r => r.data?.value),
             festQuery(supabaseClient.from('teams').select('id, name')),
-            festQuery(supabaseClient.from('judgements').select('participant_id, competition_id, awarded_mark')),
-            festQuery(supabaseClient.from('participants').select('id, name, team_id')),
-            loadPointSettings()
+            festQuery(supabaseClient.from('judgements').select('*')),
+            festQuery(supabaseClient.from('participants').select('*')),
+            loadPointSettings(),
+            festQuery(supabaseClient.from('participant_competitions').select('*')),
+            festQuery(supabaseClient.from('categories').select('id, name, is_general').order('name'))
         ]);
         const schedData = { value: schedDataVal };
 
@@ -977,6 +982,14 @@ async function loadAdminDashboard() {
             window.switchDashTopView('all');
         }
 
+        window.dashRegAnalyticsCache = {
+            allComps,
+            judgements,
+            participants,
+            enrollments: dashEnrollmentsData || [],
+            categories: dashCategoriesData || [],
+            sortedTeams
+        };
         renderDashCharts(sortedTeams);
     } catch (error) { console.error("Dashboard Load Error:", error); }
 }
@@ -1042,27 +1055,254 @@ window.switchDashTopView = function(type) {
     }
 };
 
-function renderDashCharts(sortedTeams) {
-    if (dashRegChart) dashRegChart.destroy();
-    if (dashTeamChart) dashTeamChart.destroy();
+function buildDashRegChartData(cache, requestedMode = 'auto') {
+    const allComps = cache?.allComps || [];
+    const judgements = cache?.judgements || [];
+    const participants = cache?.participants || [];
+    const enrollments = cache?.enrollments || [];
+    const categories = cache?.categories || [];
 
-    // Line Chart
-    const ctxLine = document.getElementById('regDynamicChart').getContext('2d');
+    const compMap = new Map(allComps.map(c => [String(c.id), c]));
+    const partMap = new Map(participants.map(p => [String(p.id), p]));
+
+    const toDayKey = (rawTs) => {
+        if (!rawTs) return null;
+        const d = new Date(rawTs);
+        if (isNaN(d.getTime())) return null;
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    };
+
+    // Deduplicate evaluated results by (competition_id, participant_id)
+    const evalByPair = new Map();
+    judgements.forEach(j => {
+        if (!j.competition_id || !j.participant_id || j.awarded_mark == null) return;
+        const key = `${j.competition_id}::${j.participant_id}`;
+        if (!evalByPair.has(key)) {
+            const comp = compMap.get(String(j.competition_id));
+            evalByPair.set(key, {
+                compId: String(j.competition_id),
+                partId: String(j.participant_id),
+                isPublished: comp?.status === 'published',
+                compCatId: comp?.category_id ? String(comp.category_id) : (comp?.categories?.id ? String(comp.categories.id) : ''),
+                compCatName: comp?.categories?.name || 'General',
+                ts: j.created_at || j.updated_at || comp?.updated_at || comp?.created_at || null
+            });
+        }
+    });
+
+    const hasPublished = allComps.some(c => c.status === 'published');
+    const resultEntries = Array.from(evalByPair.values()).filter(r => !hasPublished || r.isPublished);
+
+    // Build daily timestamp buckets
+    const regByDay = {};
+    let regHasTs = false;
+    enrollments.forEach(e => {
+        const k = toDayKey(e.created_at || e.updated_at);
+        if (k) {
+            regHasTs = true;
+            regByDay[k] = (regByDay[k] || 0) + 1;
+        }
+    });
+    if (!regHasTs) {
+        participants.forEach(p => {
+            const k = toDayKey(p.created_at || p.updated_at);
+            if (k) {
+                regHasTs = true;
+                regByDay[k] = (regByDay[k] || 0) + 1;
+            }
+        });
+    }
+
+    const resByDay = {};
+    let resHasTs = false;
+    resultEntries.forEach(r => {
+        const k = toDayKey(r.ts);
+        if (k) {
+            resHasTs = true;
+            resByDay[k] = (resByDay[k] || 0) + 1;
+        }
+    });
+
+    const hasTimelineData = regHasTs || resHasTs;
+    const effectiveMode = (requestedMode === 'category' || (!hasTimelineData && requestedMode === 'auto'))
+        ? 'category'
+        : 'timeline';
+
+    if (effectiveMode === 'timeline' && hasTimelineData) {
+        const allKeys = Array.from(new Set([...Object.keys(regByDay), ...Object.keys(resByDay)])).sort();
+        const latestStr = allKeys[allKeys.length - 1];
+        const earliestStr = allKeys[0];
+        const latestDate = new Date(latestStr + 'T00:00:00');
+        const earliestDate = new Date(earliestStr + 'T00:00:00');
+        const dayDiff = Math.round((latestDate - earliestDate) / 86400000) + 1;
+
+        const windowDays = Math.min(14, Math.max(7, dayDiff));
+        const dayKeys = [];
+        for (let i = windowDays - 1; i >= 0; i--) {
+            const d = new Date(latestDate);
+            d.setDate(latestDate.getDate() - i);
+            const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            dayKeys.push(k);
+        }
+
+        const labels = dayKeys.map(k => {
+            const d = new Date(k + 'T00:00:00');
+            return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        });
+        const regSeries = dayKeys.map(k => regByDay[k] || 0);
+        const resSeries = dayKeys.map(k => resByDay[k] || 0);
+        const regTotal = enrollments.length > 0 ? enrollments.length : participants.length;
+
+        return {
+            mode: 'timeline',
+            labels,
+            regSeries,
+            resSeries,
+            regLabel: enrollments.length > 0 ? 'Enrollments' : 'Participants',
+            resLabel: hasPublished ? 'Published Results' : 'Evaluated Results',
+            subtitle: `Last ${windowDays} Days • Total: ${regTotal} ${enrollments.length > 0 ? 'Enrollments' : 'Participants'} • ${resultEntries.length} Results`
+        };
+    }
+
+    // Category Breakdown Mode (always real data, even without timestamps)
+    const catRegMap = new Map();
+    const catResMap = new Map();
+    const catOrder = [];
+
+    categories.forEach(c => {
+        const name = c.name || 'Uncategorized';
+        if (!catRegMap.has(name)) {
+            catOrder.push(name);
+            catRegMap.set(name, 0);
+            catResMap.set(name, 0);
+        }
+    });
+
+    if (enrollments.length > 0) {
+        enrollments.forEach(e => {
+            const comp = compMap.get(String(e.competition_id));
+            const p = partMap.get(String(e.participant_id));
+            const catName = comp?.categories?.name || categories.find(c => String(c.id) === String(p?.category_id))?.name || 'General';
+            if (!catRegMap.has(catName)) {
+                catOrder.push(catName);
+                catRegMap.set(catName, 0);
+                catResMap.set(catName, 0);
+            }
+            catRegMap.set(catName, (catRegMap.get(catName) || 0) + 1);
+        });
+    } else {
+        participants.forEach(p => {
+            const catName = categories.find(c => String(c.id) === String(p.category_id))?.name || 'General';
+            if (!catRegMap.has(catName)) {
+                catOrder.push(catName);
+                catRegMap.set(catName, 0);
+                catResMap.set(catName, 0);
+            }
+            catRegMap.set(catName, (catRegMap.get(catName) || 0) + 1);
+        });
+    }
+
+    resultEntries.forEach(r => {
+        const catName = r.compCatName || 'General';
+        if (!catResMap.has(catName)) {
+            catOrder.push(catName);
+            catRegMap.set(catName, catRegMap.get(catName) || 0);
+            catResMap.set(catName, 0);
+        }
+        catResMap.set(catName, (catResMap.get(catName) || 0) + 1);
+    });
+
+    const labels = catOrder.length > 0 ? catOrder : ['No Categories'];
+    const regSeries = labels.map(l => catRegMap.get(l) || 0);
+    const resSeries = labels.map(l => catResMap.get(l) || 0);
+    const regTotal = enrollments.length > 0 ? enrollments.length : participants.length;
+
+    return {
+        mode: 'category',
+        labels: labels.map(l => l.toUpperCase()),
+        regSeries,
+        resSeries,
+        regLabel: enrollments.length > 0 ? 'Enrollments' : 'Participants',
+        resLabel: hasPublished ? 'Published Results' : 'Evaluated Results',
+        subtitle: `By Category • Total: ${regTotal} ${enrollments.length > 0 ? 'Enrollments' : 'Participants'} • ${resultEntries.length} Results`
+    };
+}
+
+function renderDashRegDynamicChart(mode = null) {
+    const canvas = document.getElementById('regDynamicChart');
+    if (!canvas) return;
+    if (mode) window.dashRegChartMode = mode;
+    const requestedMode = window.dashRegChartMode || 'auto';
+    const dataObj = buildDashRegChartData(window.dashRegAnalyticsCache || {}, requestedMode);
+
+    if (dashRegChart) dashRegChart.destroy();
+
+    const subEl = document.getElementById('dash-reg-dynamic-sub');
+    if (subEl) subEl.textContent = dataObj.subtitle;
+
+    const btnTime = document.getElementById('btn-dash-reg-timeline');
+    const btnCat = document.getElementById('btn-dash-reg-category');
+    if (btnTime) {
+        btnTime.className = dataObj.mode === 'timeline' ? 'btn btn-primary' : 'btn btn-outline';
+        if (dataObj.mode !== 'timeline') btnTime.style.border = 'none';
+    }
+    if (btnCat) {
+        btnCat.className = dataObj.mode === 'category' ? 'btn btn-primary' : 'btn btn-outline';
+        if (dataObj.mode !== 'category') btnCat.style.border = 'none';
+    }
+
+    const ctxLine = canvas.getContext('2d');
     dashRegChart = new Chart(ctxLine, {
         type: 'line',
         data: {
-            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            labels: dataObj.labels,
             datasets: [
-                { label: 'Registrations', data: [120, 150, 180, 90, 30, 10, 5], borderColor: '#EF4444', backgroundColor: 'transparent', fill: false, tension: 0.4 },
-                { label: 'Results', data: [0, 0, 10, 40, 100, 150, 200], borderColor: '#3B82F6', backgroundColor: 'rgba(59, 130, 246, 0.1)', fill: true, tension: 0.4 }
+                {
+                    label: dataObj.regLabel,
+                    data: dataObj.regSeries,
+                    borderColor: '#EF4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                },
+                {
+                    label: dataObj.resLabel,
+                    data: dataObj.resSeries,
+                    borderColor: '#3B82F6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                }
             ]
         },
         options: {
-            responsive: true, maintainAspectRatio: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
             plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } } },
-            scales: { y: { beginAtZero: true } }
+            scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 } },
+                x: { grid: { display: false } }
+            }
         }
     });
+}
+
+window.switchDashRegMode = function(mode) {
+    renderDashRegDynamicChart(mode);
+};
+
+function renderDashCharts(sortedTeams) {
+    if (dashTeamChart) dashTeamChart.destroy();
+
+    renderDashRegDynamicChart();
 
     // Bar chart for Team Points
     const ctxBar = document.getElementById('teamPointsChart').getContext('2d');
@@ -9370,7 +9610,7 @@ async function loadParticipantPoints() {
             festQuery(supabaseClient.from('categories').select('*').order('name')),
             festQuery(supabaseClient.from('competitions').select('*, categories(name, is_general), participant_competitions(count)')),
             festQuery(supabaseClient.from('participants').select('*, teams(name), categories(name)')),
-            festQuery(supabaseClient.from('judgements').select('participant_id, competition_id, awarded_mark')),
+            festQuery(supabaseClient.from('judgements').select('*')),
             festQuery(supabaseClient.from('participant_competitions').select('id, participant_id, competition_id')),
             getCategoryLimitConfig(),
             (typeof festosGetLedgerExclusions === 'function') ? festosGetLedgerExclusions() : Promise.resolve({})
