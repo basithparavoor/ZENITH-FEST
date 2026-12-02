@@ -155,19 +155,127 @@ VALUES ('superadmin', 'superadmin123', 'super_admin')
 ON CONFLICT (username) DO UPDATE
 SET role = 'super_admin';
 
--- 9. Row Level Security & Access Permissions
+-- 9. Helper Functions & Row Level Security
+CREATE OR REPLACE FUNCTION public.current_fest_id()
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    _claims JSONB;
+    _headers JSONB;
+    _fest_id TEXT;
+BEGIN
+    BEGIN
+        _claims := current_setting('request.jwt.claims', true)::jsonb;
+    EXCEPTION WHEN OTHERS THEN
+        _claims := NULL;
+    END;
+
+    IF _claims IS NOT NULL THEN
+        _fest_id := NULLIF(_claims->'app_metadata'->>'fest_id', '');
+        IF _fest_id IS NOT NULL THEN
+            RETURN _fest_id;
+        END IF;
+
+        _fest_id := NULLIF(_claims->>'fest_id', '');
+        IF _fest_id IS NOT NULL THEN
+            RETURN _fest_id;
+        END IF;
+    END IF;
+
+    BEGIN
+        _headers := current_setting('request.headers', true)::jsonb;
+    EXCEPTION WHEN OTHERS THEN
+        _headers := NULL;
+    END;
+
+    IF _headers IS NOT NULL THEN
+        _fest_id := NULLIF(_headers->>'x-fest-id', '');
+        IF _fest_id IS NOT NULL THEN
+            RETURN _fest_id;
+        END IF;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_super_admin()
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+STABLE
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    _claims JSONB;
+    _headers JSONB;
+    _role TEXT;
+    _email TEXT;
+BEGIN
+    BEGIN
+        _claims := current_setting('request.jwt.claims', true)::jsonb;
+    EXCEPTION WHEN OTHERS THEN
+        _claims := NULL;
+    END;
+
+    IF _claims IS NOT NULL THEN
+        _role := _claims->'app_metadata'->>'role';
+        _email := _claims->>'email';
+
+        IF _role = 'super_admin' OR _email = 'admin@festos.com' THEN
+            RETURN TRUE;
+        END IF;
+    END IF;
+
+    BEGIN
+        _headers := current_setting('request.headers', true)::jsonb;
+    EXCEPTION WHEN OTHERS THEN
+        _headers := NULL;
+    END;
+
+    IF _headers IS NOT NULL THEN
+        IF (_headers->>'x-festos-role' = 'super_admin' OR _headers->>'x-role' = 'super_admin')
+           AND _headers->>'x-festos-auth' = 'super_admin_verified' THEN
+            RETURN TRUE;
+        END IF;
+    END IF;
+
+    RETURN FALSE;
+END;
+$$;
+
 ALTER TABLE public.fests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.enquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public Full Access Fests" ON public.fests;
-CREATE POLICY "Public Full Access Fests" ON public.fests FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Tenant_Isolation_Fests_Select" ON public.fests;
+DROP POLICY IF EXISTS "Tenant_Isolation_Fests_Mutate" ON public.fests;
+CREATE POLICY "Tenant_Isolation_Fests_Select" ON public.fests FOR SELECT USING (true);
+CREATE POLICY "Tenant_Isolation_Fests_Mutate" ON public.fests FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
 
 DROP POLICY IF EXISTS "Public Insert Enquiries" ON public.enquiries;
-CREATE POLICY "Public Insert Enquiries" ON public.enquiries FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Public Full Access Enquiries" ON public.enquiries;
+DROP POLICY IF EXISTS "Public_Submit_Enquiries" ON public.enquiries;
+DROP POLICY IF EXISTS "SuperAdmin_Manage_Enquiries" ON public.enquiries;
+DROP POLICY IF EXISTS "SuperAdmin_Update_Enquiries" ON public.enquiries;
+DROP POLICY IF EXISTS "SuperAdmin_Delete_Enquiries" ON public.enquiries;
+CREATE POLICY "Public_Submit_Enquiries" ON public.enquiries FOR INSERT WITH CHECK (NULLIF(TRIM(client_name), '') IS NOT NULL AND NULLIF(TRIM(email), '') IS NOT NULL);
+CREATE POLICY "SuperAdmin_Manage_Enquiries" ON public.enquiries FOR SELECT USING (public.is_super_admin());
+CREATE POLICY "SuperAdmin_Update_Enquiries" ON public.enquiries FOR UPDATE USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+CREATE POLICY "SuperAdmin_Delete_Enquiries" ON public.enquiries FOR DELETE USING (public.is_super_admin());
 
 DROP POLICY IF EXISTS "Public Full Access Audit Logs" ON public.audit_logs;
-CREATE POLICY "Public Full Access Audit Logs" ON public.audit_logs FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Tenant_Isolation_AuditLogs_Select" ON public.audit_logs;
+DROP POLICY IF EXISTS "Tenant_Isolation_AuditLogs_Insert" ON public.audit_logs;
+DROP POLICY IF EXISTS "Tenant_Isolation_AuditLogs_Admin" ON public.audit_logs;
+CREATE POLICY "Tenant_Isolation_AuditLogs_Select" ON public.audit_logs FOR SELECT USING (public.is_super_admin() OR (public.current_fest_id() IS NOT NULL AND fest_id = public.current_fest_id()));
+CREATE POLICY "Tenant_Isolation_AuditLogs_Insert" ON public.audit_logs FOR INSERT WITH CHECK (NULLIF(TRIM(action), '') IS NOT NULL AND NULLIF(TRIM(category), '') IS NOT NULL AND (public.is_super_admin() OR public.current_fest_id() IS NOT NULL OR fest_id IS NULL));
+CREATE POLICY "Tenant_Isolation_AuditLogs_Admin" ON public.audit_logs FOR DELETE USING (public.is_super_admin());
 
 -- 10. Enable Realtime Publications (Safely adds tables without throwing if already present)
 DO $$
@@ -202,7 +310,10 @@ CREATE TABLE IF NOT EXISTS public.broadcasts (
 
 ALTER TABLE public.broadcasts ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public Full Access Broadcasts" ON public.broadcasts;
-CREATE POLICY "Public Full Access Broadcasts" ON public.broadcasts FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Public_Read_Broadcasts" ON public.broadcasts;
+DROP POLICY IF EXISTS "SuperAdmin_Manage_Broadcasts" ON public.broadcasts;
+CREATE POLICY "Public_Read_Broadcasts" ON public.broadcasts FOR SELECT USING (true);
+CREATE POLICY "SuperAdmin_Manage_Broadcasts" ON public.broadcasts FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
 
 DO $$
 BEGIN

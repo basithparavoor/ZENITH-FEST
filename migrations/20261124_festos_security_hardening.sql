@@ -101,11 +101,49 @@ DROP POLICY IF EXISTS "Enable read access for all users" ON public.settings;
 DROP POLICY IF EXISTS "Tenant_Isolation_Settings_Select" ON public.settings;
 DROP POLICY IF EXISTS "Tenant_Isolation_Settings_Mutate" ON public.settings;
 DROP POLICY IF EXISTS "Allow All Access Settings" ON public.settings;
+DROP POLICY IF EXISTS "Public_Read_Settings" ON public.settings;
+DROP POLICY IF EXISTS "Tenant_Manage_Settings_Insert" ON public.settings;
+DROP POLICY IF EXISTS "Tenant_Manage_Settings_Update" ON public.settings;
+DROP POLICY IF EXISTS "Tenant_Manage_Settings_Delete" ON public.settings;
 
-CREATE POLICY "Allow All Access Settings" ON public.settings
-    FOR ALL TO anon, authenticated
-    USING (true)
-    WITH CHECK (true);
+CREATE POLICY "Public_Read_Settings" ON public.settings
+    FOR SELECT TO anon, authenticated
+    USING (true);
+
+CREATE POLICY "Tenant_Manage_Settings_Insert" ON public.settings
+    FOR INSERT TO anon, authenticated
+    WITH CHECK (
+        NULLIF(TRIM(id), '') IS NOT NULL
+        AND (
+            public.is_super_admin()
+            OR public.current_fest_id() IS NOT NULL
+            OR id LIKE 'latest_enquiry_%'
+        )
+    );
+
+CREATE POLICY "Tenant_Manage_Settings_Update" ON public.settings
+    FOR UPDATE TO anon, authenticated
+    USING (
+        NULLIF(TRIM(id), '') IS NOT NULL
+        AND (
+            public.is_super_admin()
+            OR public.current_fest_id() IS NOT NULL
+        )
+    )
+    WITH CHECK (
+        NULLIF(TRIM(id), '') IS NOT NULL
+        AND (
+            public.is_super_admin()
+            OR public.current_fest_id() IS NOT NULL
+        )
+    );
+
+CREATE POLICY "Tenant_Manage_Settings_Delete" ON public.settings
+    FOR DELETE TO anon, authenticated
+    USING (
+        public.is_super_admin()
+        OR (public.current_fest_id() IS NOT NULL AND id LIKE '%' || public.current_fest_id() || '%')
+    );
 
 
 -- 4. SECURE FESTS TABLE (Public Read-Only, Super Admin Mutate)

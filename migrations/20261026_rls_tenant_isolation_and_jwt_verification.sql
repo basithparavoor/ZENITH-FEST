@@ -17,7 +17,8 @@ CREATE OR REPLACE FUNCTION public.current_fest_id()
 RETURNS TEXT 
 LANGUAGE plpgsql 
 STABLE 
-SECURITY DEFINER
+SECURITY INVOKER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     _claims JSONB;
@@ -69,7 +70,8 @@ CREATE OR REPLACE FUNCTION public.is_super_admin()
 RETURNS BOOLEAN 
 LANGUAGE plpgsql 
 STABLE 
-SECURITY DEFINER
+SECURITY INVOKER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     _claims JSONB;
@@ -307,7 +309,8 @@ CREATE OR REPLACE FUNCTION public.verify_and_log_privileged_action(
 )
 RETURNS JSONB
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     _log_id TEXT;
