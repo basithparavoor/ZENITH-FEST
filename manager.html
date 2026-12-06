@@ -1624,38 +1624,45 @@
 </div>
 <!-- System Progress & Unfinished Stats Modal -->
 <div id="stats-modal" class="modal-overlay">
-    <div class="modal-content" style="max-width: 650px; max-height: 90vh;">
-        <div class="modal-header">
-            <h3>System Progress Overview</h3>
+    <div class="modal-content" style="max-width: 720px; width: 96%; max-height: 90vh; padding: 1.5rem; display: flex; flex-direction: column;">
+        <div class="modal-header" style="margin-bottom: 1rem;">
+            <div>
+                <h3 style="margin: 0;">System Progress Overview</h3>
+                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; font-weight: 600;">Click any count box below to inspect those competitions.</div>
+            </div>
             <button class="modal-close" onclick="closeStatsModal()"><i class="ph ph-x"></i></button>
         </div>
         
-        <!-- Stats Summary Row -->
-        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 120px; background: var(--bg-main); padding: 1.25rem 1rem; border-radius: var(--radius-md); text-align: center; border: 1px solid var(--border);">
-                <div style="font-size: 1.8rem; font-weight: 600; color: var(--text-main);" id="stat-total">0</div>
-                <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500; margin-top: 0.25rem;">Total Comps</div>
+        <!-- Clickable Stats Summary Row -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; flex-shrink: 0;">
+            <div id="stat-card-all" class="stats-filter-card" role="button" tabindex="0" onclick="setStatsModalFilter('all')" style="background: var(--bg-main); padding: 1rem 0.85rem; border-radius: var(--radius-md); text-align: center; border: 2px solid var(--border); cursor: pointer; transition: all 0.2s;">
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-main);" id="stat-total">0</div>
+                <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; margin-top: 0.2rem;">Total Comps</div>
             </div>
-            <div style="flex: 1; min-width: 120px; background: var(--success-light); padding: 1.25rem 1rem; border-radius: var(--radius-md); text-align: center; border: 1px solid rgba(16, 185, 129, 0.2);">
-                <div style="font-size: 1.8rem; font-weight: 600; color: var(--success);" id="stat-published">0</div>
-                <div style="font-size: 0.8rem; color: var(--success); font-weight: 500; margin-top: 0.25rem;">Published</div>
+            <div id="stat-card-published" class="stats-filter-card" role="button" tabindex="0" onclick="setStatsModalFilter('published')" style="background: var(--success-light); padding: 1rem 0.85rem; border-radius: var(--radius-md); text-align: center; border: 2px solid rgba(16, 185, 129, 0.25); cursor: pointer; transition: all 0.2s;">
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--success);" id="stat-published">0</div>
+                <div style="font-size: 0.78rem; color: var(--success); font-weight: 700; margin-top: 0.2rem;">Published</div>
             </div>
-            <div style="flex: 1; min-width: 120px; background: var(--warning-light); padding: 1.25rem 1rem; border-radius: var(--radius-md); text-align: center; border: 1px solid rgba(245, 158, 11, 0.2);">
-                <div style="font-size: 1.8rem; font-weight: 600; color: var(--warning);" id="stat-pending">0</div>
-                <div style="font-size: 0.8rem; color: var(--warning); font-weight: 500; margin-top: 0.25rem;">Pending Publish</div>
+            <div id="stat-card-pending" class="stats-filter-card" role="button" tabindex="0" onclick="setStatsModalFilter('pending')" style="background: var(--warning-light); padding: 1rem 0.85rem; border-radius: var(--radius-md); text-align: center; border: 2px solid rgba(245, 158, 11, 0.25); cursor: pointer; transition: all 0.2s;">
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--warning);" id="stat-pending">0</div>
+                <div style="font-size: 0.78rem; color: var(--warning); font-weight: 700; margin-top: 0.2rem;">Pending Publish</div>
             </div>
-            <div style="flex: 1; min-width: 120px; background: var(--danger-light); padding: 1.25rem 1rem; border-radius: var(--radius-md); text-align: center; border: 1px solid rgba(239, 68, 68, 0.2);">
-                <div style="font-size: 1.8rem; font-weight: 600; color: var(--danger);" id="stat-unfinished">0</div>
-                <div style="font-size: 0.8rem; color: var(--danger); font-weight: 500; margin-top: 0.25rem;">Unfinished</div>
+            <div id="stat-card-unfinished" class="stats-filter-card" role="button" tabindex="0" onclick="setStatsModalFilter('unfinished')" style="background: var(--danger-light); padding: 1rem 0.85rem; border-radius: var(--radius-md); text-align: center; border: 2px solid var(--danger); cursor: pointer; transition: all 0.2s;">
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--danger);" id="stat-unfinished">0</div>
+                <div style="font-size: 0.78rem; color: var(--danger); font-weight: 700; margin-top: 0.2rem;">Unfinished</div>
             </div>
         </div>
 
-        <div class="section-header" style="margin-bottom: 1rem;">
-            <h4 style="font-size: 1.05rem; font-weight: 600; color: var(--text-main);">Unfinished Details (Needs Action)</h4>
+        <div class="section-header" style="margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; flex-shrink: 0;">
+            <h4 id="stats-list-heading" style="font-size: 1rem; font-weight: 700; color: var(--text-main); margin: 0;">Unfinished Details (Needs Action)</h4>
+            <div class="search-wrapper" style="min-width: 190px; max-width: 260px; flex: 1;">
+                <i class="ph ph-magnifying-glass"></i>
+                <input type="text" id="stats-list-search" class="control-input" placeholder="Search list..." oninput="renderStatsModalList()" style="padding-top: 0.45rem; padding-bottom: 0.45rem; font-size: 0.82rem;">
+            </div>
         </div>
         
         <!-- Detailed List Container -->
-        <div id="unfinished-list" style="overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 0.75rem;">
+        <div id="unfinished-list" style="overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.65rem; padding-right: 4px;">
             <!-- Dynamic content populates here -->
         </div>
     </div>

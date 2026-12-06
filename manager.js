@@ -1571,73 +1571,143 @@ function applyGlobalBranding(brandingData) {
 
 // --- SYSTEM PROGRESS / UNFINISHED STATS LOGIC ---
 
-async function openStatsModal() {
-    document.getElementById('stats-modal').classList.add('active');
+let statsModalCompsCache = [];
+let currentStatsModalFilter = 'unfinished';
+
+function setStatsModalFilter(filterKey) {
+    currentStatsModalFilter = filterKey || 'unfinished';
+    renderStatsModalList();
+}
+
+function renderStatsModalList() {
     const listContainer = document.getElementById('unfinished-list');
-    
-    // Show loading spinner
+    const headingEl = document.getElementById('stats-list-heading');
+    if (!listContainer) return;
+
+    const search = (document.getElementById('stats-list-search')?.value || '').trim().toLowerCase();
+    const cardStyles = {
+        all: { elId: 'stat-card-all', activeBorder: 'var(--primary)', baseBorder: 'var(--border)' },
+        published: { elId: 'stat-card-published', activeBorder: 'var(--success)', baseBorder: 'rgba(16, 185, 129, 0.25)' },
+        pending: { elId: 'stat-card-pending', activeBorder: 'var(--warning)', baseBorder: 'rgba(245, 158, 11, 0.25)' },
+        unfinished: { elId: 'stat-card-unfinished', activeBorder: 'var(--danger)', baseBorder: 'rgba(239, 68, 68, 0.25)' }
+    };
+    Object.entries(cardStyles).forEach(([key, cfg]) => {
+        const el = document.getElementById(cfg.elId);
+        if (!el) return;
+        const isActive = key === currentStatsModalFilter;
+        el.style.borderColor = isActive ? cfg.activeBorder : cfg.baseBorder;
+        el.style.boxShadow = isActive ? '0 4px 12px rgba(15, 23, 42, 0.1)' : 'none';
+        el.style.transform = isActive ? 'translateY(-2px)' : 'none';
+    });
+
+    let scopedComps = statsModalCompsCache || [];
+    let headingText = 'All Competitions';
+    let emptyMsg = 'No competitions found.';
+
+    if (currentStatsModalFilter === 'published') {
+        scopedComps = scopedComps.filter(c => c.status === 'published');
+        headingText = `Published Competitions (${scopedComps.length})`;
+        emptyMsg = 'No competitions have been published yet.';
+    } else if (currentStatsModalFilter === 'pending') {
+        scopedComps = scopedComps.filter(c => c.status === 'judgement_complete');
+        headingText = `Pending Publication (${scopedComps.length})`;
+        emptyMsg = 'No competitions are currently waiting for publication.';
+    } else if (currentStatsModalFilter === 'unfinished') {
+        scopedComps = scopedComps.filter(c => c.status !== 'published' && c.status !== 'judgement_complete');
+        headingText = `Unfinished Details (${scopedComps.length} Needs Action)`;
+        emptyMsg = 'All competitions are fully processed!';
+    } else {
+        headingText = `All Competitions (${scopedComps.length})`;
+    }
+
+    if (headingEl) headingEl.innerText = headingText;
+
+    const filtered = search
+        ? scopedComps.filter(c => (c.name || '').toLowerCase().includes(search) || (c.categories?.name || '').toLowerCase().includes(search) || (c.stages?.name || '').toLowerCase().includes(search) || (c.status || '').toLowerCase().includes(search))
+        : scopedComps;
+
+    if (filtered.length === 0) {
+        const iconClr = currentStatsModalFilter === 'unfinished' && !search ? 'var(--success)' : 'var(--text-muted)';
+        listContainer.innerHTML = `<div style="text-align:center; padding:2rem; color: ${iconClr}; font-weight: 600;"><i class="ph-fill ph-check-circle" style="font-size: 2rem; margin-bottom: 0.5rem; display:block;"></i>${search ? 'No competitions match your search.' : emptyMsg}</div>`;
+        return;
+    }
+
+    listContainer.innerHTML = filtered.map(comp => {
+        const st = comp.status || 'pending';
+        let badgeStyle = 'background: var(--bg-main); color: var(--text-muted); border: 1px solid var(--border);';
+        if (st === 'published') badgeStyle = 'background: var(--success-light); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.25);';
+        else if (st === 'judgement_complete') badgeStyle = 'background: var(--warning-light); color: #B45309; border: 1px solid rgba(245, 158, 11, 0.3);';
+        else if (st === 'ongoing') badgeStyle = 'background: #DBEAFE; color: #1D4ED8; border: 1px solid rgba(29, 78, 216, 0.2);';
+        else if (st === 'pending') badgeStyle = 'background: var(--warning-light); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.2);';
+
+        const canEnd = st === 'ongoing' || st === 'registration';
+        const isReadyOrPub = st === 'published' || st === 'judgement_complete';
+        const catStr = escapeMgrHtml(comp.categories?.name || 'Uncategorized');
+        const stageStr = comp.stages?.name ? ` &bull; ${escapeMgrHtml(comp.stages.name)}` : '';
+
+        return `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1rem; background: var(--bg-main); border-radius: var(--radius-md); border: 1px solid var(--border); transition: var(--transition); gap: 0.75rem; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 180px;">
+                    <div style="font-weight: 700; color: var(--text-main); font-size: 0.95rem;">${escapeMgrHtml(comp.name)}</div>
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem; display: flex; align-items: center; gap: 0.3rem;">
+                        <i class="ph ph-folders"></i> ${catStr}${stageStr}
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                    <span class="badge" style="${badgeStyle} text-transform: uppercase; font-size: 0.7rem;">${escapeMgrHtml(st.replace(/_/g, ' '))}</span>
+                    ${isReadyOrPub ? `
+                        <button class="btn btn-outline" style="padding: 0.25rem 0.55rem; font-size: 0.75rem;" onclick="previewConvertedPoints('${comp.id}', ${comp.max_mark || 100}, ${comp.categories?.is_general || false})" title="Preview Standings">
+                            <i class="ph ph-eye"></i> Preview
+                        </button>
+                    ` : ''}
+                    ${st === 'judgement_complete' ? `
+                        <button class="btn btn-success" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;" onclick="publishCompetition('${comp.id}', this)" title="Publish Result">
+                            <i class="ph-bold ph-megaphone-simple"></i> Publish
+                        </button>
+                    ` : ''}
+                    <button class="btn btn-outline" style="padding: 0.25rem 0.55rem; font-size: 0.75rem; color: #7E22CE; border-color: #D8B4FE;" onclick="closeStatsModal(); openManagerRedoModal('${comp.id}')" title="Redo / Revert">
+                        <i class="ph-bold ph-arrow-counter-clockwise"></i> Redo
+                    </button>
+                    ${canEnd ? `
+                        <button class="btn btn-danger" style="padding: 0.25rem 0.55rem; font-size: 0.75rem;" onclick="managerEndCompetition('${comp.id}', this)" title="End Event">
+                            <i class="ph-bold ph-stop-circle"></i> End
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function openStatsModal(initialFilter = 'unfinished') {
+    currentStatsModalFilter = initialFilter || 'unfinished';
+    document.getElementById('stats-modal').classList.add('active');
+    const searchEl = document.getElementById('stats-list-search');
+    if (searchEl) searchEl.value = '';
+    const listContainer = document.getElementById('unfinished-list');
     listContainer.innerHTML = `<div style="text-align:center; padding:2rem;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite; color: var(--text-muted);"></i></div>`;
 
     try {
-        // Fetch all competitions to get the grand total and details
         let compsQuery = window.db
             .from('competitions')
-            .select('id, name, status, categories(name)');
+            .select('id, name, status, max_mark, categories(name, is_general), stages(name)');
         if (window.festosApplyFilter) compsQuery = window.festosApplyFilter(compsQuery);
         const { data: allComps, error } = await compsQuery.order('name');
 
         if (error) throw error;
 
-        // Calculate statistics based on statuses
-        const total = (allComps || []).length;
-        const published = (allComps || []).filter(c => c.status === 'published').length;
-        const pendingPublish = (allComps || []).filter(c => c.status === 'judgement_complete').length;
-        
-        // Unfinished = Anything NOT in 'published' or 'judgement_complete' 
-        const unfinishedComps = (allComps || []).filter(c => c.status !== 'published' && c.status !== 'judgement_complete');
-        const unfinishedCount = unfinishedComps.length;
+        statsModalCompsCache = allComps || [];
+        const total = statsModalCompsCache.length;
+        const published = statsModalCompsCache.filter(c => c.status === 'published').length;
+        const pendingPublish = statsModalCompsCache.filter(c => c.status === 'judgement_complete').length;
+        const unfinishedCount = statsModalCompsCache.filter(c => c.status !== 'published' && c.status !== 'judgement_complete').length;
 
-        // Update UI Stats
         document.getElementById('stat-total').innerText = total;
         document.getElementById('stat-published').innerText = published;
         document.getElementById('stat-pending').innerText = pendingPublish;
         document.getElementById('stat-unfinished').innerText = unfinishedCount;
 
-        // Populate the Detailed List
-        listContainer.innerHTML = '';
-        if (unfinishedComps.length === 0) {
-            listContainer.innerHTML = `<div style="text-align:center; padding:2rem; color: var(--success); font-weight: 600;"><i class="ph-fill ph-check-circle" style="font-size: 2rem; margin-bottom: 0.5rem;"></i><br>All competitions are fully processed!</div>`;
-        } else {
-            unfinishedComps.forEach(comp => {
-                // Determine styling based on specific unresolved status
-                let badgeStyle = "background: var(--bg-main); color: var(--text-muted);";
-                if(comp.status === 'ongoing') badgeStyle = "background: #DBEAFE; color: #1D4ED8; border: 1px solid rgba(29, 78, 216, 0.2);";
-                if(comp.status === 'pending') badgeStyle = "background: var(--warning-light); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.2);";
-
-                const canEnd = comp.status === 'ongoing' || comp.status === 'registration';
-                listContainer.innerHTML += `
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1rem; background: var(--bg-main); border-radius: var(--radius-md); border: 1px solid var(--border); transition: var(--transition); gap: 0.75rem;">
-                        <div style="flex: 1; min-width: 0;">
-                            <div style="font-weight: 700; color: var(--text-main); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${comp.name}</div>
-                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem; display: flex; align-items: center; gap: 0.25rem;">
-                                <i class="ph ph-folders"></i> ${comp.categories?.name || 'Uncategorized'}
-                            </div>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0;">
-                            <span class="badge" style="${badgeStyle} text-transform: uppercase; font-size: 0.7rem;">${comp.status.replace('_', ' ')}</span>
-                            <button class="btn btn-outline" style="padding: 0.25rem 0.55rem; font-size: 0.75rem; color: #7E22CE; border-color: #D8B4FE;" onclick="closeStatsModal(); openManagerRedoModal('${comp.id}')" title="Redo / Revert">
-                                <i class="ph-bold ph-arrow-counter-clockwise"></i> Redo
-                            </button>
-                            ${canEnd ? `
-                                <button class="btn btn-danger" style="padding: 0.25rem 0.55rem; font-size: 0.75rem;" onclick="managerEndCompetition('${comp.id}', this)" title="End Event">
-                                    <i class="ph-bold ph-stop-circle"></i> End
-                                </button>
-                            ` : ''}
-                        </div>
-                    </div>
-                `;
-            });
-        }
+        renderStatsModalList();
     } catch (err) {
         console.error("Error loading system stats:", err);
         listContainer.innerHTML = `<p style="color: var(--danger); text-align: center; font-weight: 600;">Failed to load data. Check console for details.</p>`;
