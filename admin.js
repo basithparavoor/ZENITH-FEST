@@ -801,6 +801,7 @@ async function loadAdminDashboard() {
             { data: judgementsData },
             { data: participantsData },
             _pointSettingsIgnored,
+            dashLedgerExclusions,
             { data: dashEnrollmentsData },
             { data: dashCategoriesData }
         ] = await Promise.all([
@@ -815,9 +816,13 @@ async function loadAdminDashboard() {
             festQuery(supabaseClient.from('judgements').select('*')),
             festQuery(supabaseClient.from('participants').select('*')),
             loadPointSettings(),
+            (typeof festosGetLedgerExclusions === 'function') ? festosGetLedgerExclusions() : Promise.resolve({}),
             festQuery(supabaseClient.from('participant_competitions').select('*')),
             festQuery(supabaseClient.from('categories').select('id, name, is_general').order('name'))
         ]);
+        if (dashLedgerExclusions && typeof dashLedgerExclusions === 'object') {
+            window.cachedLedgerExclusions = dashLedgerExclusions;
+        }
         const schedData = { value: schedDataVal };
 
         const allComps = allCompsData || [];
@@ -947,18 +952,20 @@ async function loadAdminDashboard() {
                 const tId = pMap[p.id] ? pMap[p.id].team_id : null;
                 
                 const allowAllTeamPoints = !!cfg.team_points_all_participants;
-                const eligibleForTeam = allowAllTeamPoints || inTopThree;
+                const compCat = comp.categories || {};
+                const isGeneralEvent = !!(comp.is_common === true || compCat.is_general === true || (compCat.name && compCat.name.toLowerCase().trim() === 'general'));
+                const isStudentExcluded = !!(window.cachedLedgerExclusions && window.cachedLedgerExclusions[String(p.id)]);
+                const isCategoryEventExcluded = !comp.is_group && isStudentExcluded && !isGeneralEvent;
+                const eligibleForTeam = (allowAllTeamPoints || inTopThree) && !isCategoryEventExcluded;
 
-                // Teams get points if eligible (all participants or top 3 positions only)
+                // Teams get points if eligible (all participants or top 3 positions only) and not excluded
                 if (tId && teamScores[tId] && eligibleForTeam) teamScores[tId].score += totalPts;
                 
                 // CRITICAL FIX: Ignore group events when calculating individual scores
                 if (!comp.is_group) {
-                    const compCat = comp.categories || {};
-                    const isGeneralEvent = !!(comp.is_common === true || compCat.is_general === true || (compCat.name && compCat.name.toLowerCase().trim() === 'general'));
                     if (partScores[p.id]) {
-                        // General events are removed from individual points tally
-                        if (!isGeneralEvent) {
+                        // General events and ledger-excluded category events are removed from individual points tally
+                        if (!isGeneralEvent && !isCategoryEventExcluded) {
                             partScores[p.id].score += totalPts;
                             const award = String(comp.award_type || '').toLowerCase().trim();
                             if (award === 'star') partScores[p.id].star += totalPts;
@@ -9403,38 +9410,50 @@ let pointsAdminSettings = {
 
 async function loadPointSettings() {
     try {
-        let val = null;
-        if (window.festosGetSetting) {
-            val = await window.festosGetSetting('point_system', null, { fresh: true });
-        }
-        if (!val && typeof supabaseClient !== 'undefined' && supabaseClient) {
-            const festId = window.festosAuth ? window.festosAuth.getCurrentFestId() : (window.FESTIVAL_ID || (typeof getActiveFestId === 'function' ? getActiveFestId() : ''));
-            const key = festId ? `point_system_${festId}` : 'point_system';
-            const { data: dbData } = await supabaseClient.from('settings').select('value').eq('id', key).maybeSingle();
-            if (dbData && dbData.value) val = dbData.value;
-            if (!val && key !== 'point_system') {
-                const { data: dbData2 } = await supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle();
-                if (dbData2 && dbData2.value) val = dbData2.value;
+        let v = null;
+        if (typeof window.festosLoadPointSystemSettings === 'function') {
+            v = await window.festosLoadPointSystemSettings(null, { fresh: true });
+        } else {
+            let val = null;
+            if (window.festosGetSetting) {
+                val = await window.festosGetSetting('point_system', null, { fresh: true });
             }
+            if (!val && typeof supabaseClient !== 'undefined' && supabaseClient) {
+                const festId = window.festosAuth ? window.festosAuth.getCurrentFestId() : (window.FESTIVAL_ID || (typeof getActiveFestId === 'function' ? getActiveFestId() : ''));
+                const key = festId ? `point_system_${festId}` : 'point_system';
+                const { data: dbData } = await supabaseClient.from('settings').select('value').eq('id', key).maybeSingle();
+                if (dbData && dbData.value) val = dbData.value;
+                if (!val && key !== 'point_system') {
+                    const { data: dbData2 } = await supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle();
+                    if (dbData2 && dbData2.value) val = dbData2.value;
+                }
+            }
+            const defaults = {
+                thresholds: { aplus: 90, a: 70, b: 60, c: 50 },
+                points_solo: { aplus: 8, a: 7, b: 5, c: 3 },
+                points_small: { aplus: 12, a: 10, b: 7, c: 5 },
+                points_large: { aplus: 15, a: 12, b: 10, c: 7 },
+                pos_points: { p1: 3, p2: 2, p3: 1 },
+                poster_interval: 10,
+                announcer_offset: 30,
+                registration_offset: 15,
+                strict_start_time: true,
+                lock_date: '',
+                tm_access: true,
+                team_points_all_participants: false
+            };
+            const src = val || {};
+            v = {
+                ...defaults,
+                ...src,
+                thresholds: { ...defaults.thresholds, ...(src.thresholds || {}) },
+                points_solo: { ...defaults.points_solo, ...(src.points_solo || {}) },
+                points_small: { ...defaults.points_small, ...(src.points_small || {}) },
+                points_large: { ...defaults.points_large, ...(src.points_large || {}) },
+                pos_points: { ...defaults.pos_points, ...(src.pos_points || {}) }
+            };
         }
-        let data = val ? { value: val } : null;
-
-        const defaults = {
-            thresholds: { aplus: 90, a: 70, b: 60, c: 50 },
-            points_solo: { aplus: 8, a: 7, b: 5, c: 3 },
-            points_small: { aplus: 12, a: 10, b: 7, c: 5 },
-            points_large: { aplus: 15, a: 12, b: 10, c: 7 },
-            pos_points: { p1: 3, p2: 2, p3: 1 },
-            poster_interval: 10,
-            announcer_offset: 30,
-            registration_offset: 15,
-            strict_start_time: true,
-            lock_date: '',
-            tm_access: true,
-            team_points_all_participants: false
-        };
-
-        const v = (data && data.value) ? { ...defaults, ...data.value } : defaults;
+        const defaults = window.FESTOS_DEFAULT_POINT_SETTINGS || pointsAdminSettings;
         pointsAdminSettings = v;
         
         // Map to UI

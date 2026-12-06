@@ -68,7 +68,10 @@
         const comps = (typeof globalComps !== 'undefined' ? globalComps : window.globalCompetitions) || [];
         const assignments = (typeof globalAssignments !== 'undefined' ? globalAssignments : window.globalAssignments) || [];
         const judgements = (typeof globalJudgements !== 'undefined' ? globalJudgements : window.globalJudgements) || [];
-        const settings = (typeof systemSettings !== 'undefined' ? systemSettings : window.systemSettings) || {};
+        const rawSettings = (typeof systemSettings !== 'undefined' ? systemSettings : window.systemSettings) || {};
+        const settings = (typeof window.festosNormalizePointSettings === 'function')
+            ? window.festosNormalizePointSettings(rawSettings)
+            : rawSettings;
         const teamId = (typeof myTeamId !== 'undefined' ? myTeamId : window.myTeamId) || '';
 
         const compMap = new Map();
@@ -87,8 +90,8 @@
             compJudgementsMap[cId][pId].push(mark);
         });
 
-        const thresholds = settings.thresholds || { aplus: 90, a: 80, b: 70, c: 60 };
-        const posPoints = settings.pos_points || { p1: 10, p2: 5, p3: 3 };
+        const thresholds = settings.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
+        const posPoints = settings.pos_points || { p1: 3, p2: 2, p3: 1 };
 
         const compRankedByPart = {}; // compId -> { partId: rankedObj }
         const compGroupTeamResult = {}; // compId -> rankedObj for our team
@@ -108,7 +111,10 @@
             const maxMark = Number(comp.max_mark || 100);
             const limit = comp.max_participants || 1;
             const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
-            const gradePointsTable = settings[`points_${sizeCat}`] || { aplus: 5, a: 3, b: 2, c: 1 };
+            const defaultGradeTbl = sizeCat === 'large'
+                ? { aplus: 15, a: 12, b: 10, c: 7 }
+                : (sizeCat === 'small' ? { aplus: 12, a: 10, b: 7, c: 5 } : { aplus: 8, a: 7, b: 5, c: 3 });
+            const gradePointsTable = settings[`points_${sizeCat}`] || defaultGradeTbl;
 
             let currentRank = 1;
             let currentDensePos = 0;
@@ -128,9 +134,9 @@
                 let grade = '-';
                 let gradePts = 0;
                 if (percent >= 50) {
-                    if (percent >= Number(thresholds.aplus || 90)) { grade = 'A+'; gradePts = Number(gradePointsTable.aplus || 0); }
-                    else if (percent >= Number(thresholds.a || 80)) { grade = 'A'; gradePts = Number(gradePointsTable.a || 0); }
-                    else if (percent >= Number(thresholds.b || 70)) { grade = 'B'; gradePts = Number(gradePointsTable.b || 0); }
+                    if (percent >= Number(thresholds.aplus ?? 90)) { grade = 'A+'; gradePts = Number(gradePointsTable.aplus || 0); }
+                    else if (percent >= Number(thresholds.a ?? 70)) { grade = 'A'; gradePts = Number(gradePointsTable.a || 0); }
+                    else if (percent >= Number(thresholds.b ?? 60)) { grade = 'B'; gradePts = Number(gradePointsTable.b || 0); }
                     else { grade = 'C'; gradePts = Number(gradePointsTable.c || 0); }
                 }
 

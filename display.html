@@ -6,7 +6,7 @@
     <title>Live Display</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.4.3"></script>
+<script src="festos-core.js?v=4.6.0"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script>
@@ -960,21 +960,25 @@
                     applyDisplayBranding(brandVal);
                 }
 
-                const pointVal = window.festosGetSetting ? await window.festosGetSetting('point_system', effectiveFestId) : null;
+                if (typeof window.festosLoadPointSystemSettings === 'function') {
+                    systemSettings = await window.festosLoadPointSystemSettings(effectiveFestId, { fresh: true });
+                } else {
+                    const pointVal = window.festosGetSetting ? await window.festosGetSetting('point_system', effectiveFestId, { fresh: true }) : null;
+                    let set_data = pointVal ? { value: pointVal } : null;
+                    if (!set_data && effectiveFestId && typeof supabaseClient !== 'undefined') {
+                        const { data: fPoint } = await supabaseClient.from('settings').select('value').eq('id', `point_system_${effectiveFestId}`).maybeSingle();
+                        if (fPoint && fPoint.value) set_data = fPoint;
+                    }
+                    if (!set_data && typeof supabaseClient !== 'undefined') {
+                        const { data: gPoint } = await supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle();
+                        if (gPoint && gPoint.value) set_data = gPoint;
+                    }
+                    if (set_data && set_data.value) systemSettings = set_data.value;
+                }
                 const exclusionsVal = (typeof festosGetLedgerExclusions === 'function') ? await festosGetLedgerExclusions(true, effectiveFestId) : (window.festosGetSetting ? await window.festosGetSetting('points_ledger_exclusions', effectiveFestId, { fresh: true }) : null);
                 if (exclusionsVal && typeof exclusionsVal === 'object') {
                     window.cachedLedgerExclusions = exclusionsVal;
                 }
-                let set_data = pointVal ? { value: pointVal } : null;
-                if (!set_data && effectiveFestId && typeof supabaseClient !== 'undefined') {
-                    const { data: fPoint } = await supabaseClient.from('settings').select('value').eq('id', `point_system_${effectiveFestId}`).maybeSingle();
-                    if (fPoint && fPoint.value) set_data = fPoint;
-                }
-                if (!set_data && typeof supabaseClient !== 'undefined') {
-                    const { data: gPoint } = await supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle();
-                    if (gPoint && gPoint.value) set_data = gPoint;
-                }
-                if (set_data && set_data.value) systemSettings = set_data.value;
 
                 // Handle Display Settings & Custom Slides (Preserve Pin & Avoid Stale Cache)
                 const currentPinnedSlide = displaySettings.pinned_slide || null;

@@ -800,18 +800,43 @@ async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
             points_large: { aplus: 15, a: 12, b: 10, c: 7 },
             pos_points: { p1: 3, p2: 2, p3: 1 },
             poster_interval: 10,
-            tm_access: true
+            tm_access: true,
+            team_points_all_participants: false
         };
-        let loadedSettings = null;
-        if (typeof window.festosGetSetting === 'function') {
-            loadedSettings = await window.festosGetSetting('point_system').catch(() => null);
+        if (typeof window.festosLoadPointSystemSettings === 'function') {
+            sysSet = await window.festosLoadPointSystemSettings(null, { fresh: true });
+        } else {
+            let loadedSettings = null;
+            if (typeof window.festosGetSetting === 'function') {
+                loadedSettings = await window.festosGetSetting('point_system', null, { fresh: true }).catch(() => null);
+            }
+            if (!loadedSettings) {
+                const festId = (window.festosAuth && typeof window.festosAuth.getCurrentFestId === 'function') ? window.festosAuth.getCurrentFestId() : '';
+                const key = festId ? `point_system_${festId}` : 'point_system';
+                const { data: settingsData } = await window.db.from('settings').select('value').eq('id', key).maybeSingle();
+                loadedSettings = settingsData?.value || null;
+                if (!loadedSettings && key !== 'point_system') {
+                    const { data: legacyData } = await window.db.from('settings').select('value').eq('id', 'point_system').maybeSingle();
+                    loadedSettings = legacyData?.value || null;
+                }
+            }
+            if (loadedSettings && typeof loadedSettings === 'object') {
+                sysSet = {
+                    ...sysSet,
+                    ...loadedSettings,
+                    thresholds: { ...sysSet.thresholds, ...(loadedSettings.thresholds || {}) },
+                    points_solo: { ...sysSet.points_solo, ...(loadedSettings.points_solo || {}) },
+                    points_small: { ...sysSet.points_small, ...(loadedSettings.points_small || {}) },
+                    points_large: { ...sysSet.points_large, ...(loadedSettings.points_large || {}) },
+                    pos_points: { ...sysSet.pos_points, ...(loadedSettings.pos_points || {}) }
+                };
+            }
         }
-        if (!loadedSettings) {
-            const { data: settingsData } = await window.db.from('settings').select('value').eq('id', 'point_system').maybeSingle();
-            loadedSettings = settingsData?.value || null;
-        }
-        if (loadedSettings && typeof loadedSettings === 'object') {
-            sysSet = { ...sysSet, ...loadedSettings };
+
+        let ledgerExclusions = window.cachedLedgerExclusions || {};
+        if (typeof window.festosGetLedgerExclusions === 'function') {
+            ledgerExclusions = await window.festosGetLedgerExclusions(true).catch(() => ledgerExclusions);
+            window.cachedLedgerExclusions = ledgerExclusions;
         }
 
         const { data: comp } = await window.db
@@ -863,68 +888,94 @@ async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
         });
 
         let usedTrimmedMean = false;
-        const resultsArr = Object.values(pMap).map(p => {
-            let sortedMarks = p.marks.slice().sort((a, b) => a - b);
-            if (sortedMarks.length >= 3) {
-                usedTrimmedMean = true;
-                sortedMarks = sortedMarks.slice(1, sortedMarks.length - 1);
-            }
-            const sum = sortedMarks.reduce((a, b) => a + b, 0);
-            p.score = sortedMarks.length > 0 ? sum / sortedMarks.length : 0;
-            return p;
-        }).sort((a, b) => b.score - a.score);
+        let scoredRows = [];
+        if (typeof window.festosComputeCompetitionResults === 'function') {
+            const computed = window.festosComputeCompetitionResults(Object.values(pMap), comp, sysSet);
+            usedTrimmedMean = computed.usedTrimmedMean;
+            scoredRows = computed.rows;
+        } else {
+            const resultsArr = Object.values(pMap).map(p => {
+                let sortedMarks = p.marks.slice().sort((a, b) => a - b);
+                if (sortedMarks.length >= 3) {
+                    usedTrimmedMean = true;
+                    sortedMarks = sortedMarks.slice(1, sortedMarks.length - 1);
+                }
+                const sum = sortedMarks.reduce((a, b) => a + b, 0);
+                p.score = sortedMarks.length > 0 ? sum / sortedMarks.length : 0;
+                return p;
+            }).sort((a, b) => b.score - a.score);
 
-        let currentRank = 1;
-        let currentDensePos = 0;
-        let previousScore = -1;
-        const th = sysSet.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
-        const ptsTbl = sysSet[`points_${sizeCat}`] || { aplus: 8, a: 7, b: 5, c: 3 };
-        const posTbl = sysSet.pos_points || { p1: 3, p2: 2, p3: 1 };
+            let currentRank = 1;
+            let currentDensePos = 0;
+            let previousScore = -1;
+            const th = sysSet.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
+            const ptsTbl = sysSet[`points_${sizeCat}`] || { aplus: 8, a: 7, b: 5, c: 3 };
+            const posTbl = sysSet.pos_points || { p1: 3, p2: 2, p3: 1 };
+
+            scoredRows = resultsArr.map((r, idx) => {
+                if (r.score !== previousScore) {
+                    currentRank = idx + 1;
+                    currentDensePos++;
+                }
+                previousScore = r.score;
+
+                const percent = maxMark > 0 ? (r.score / maxMark) * 100 : 0;
+                let gradePts = 0;
+                let posPts = 0;
+                let gradeStr = '-';
+                if (percent >= 50) {
+                    if (percent >= Number(th.aplus ?? 90)) { gradePts = Number(ptsTbl.aplus) || 0; gradeStr = 'A+'; }
+                    else if (percent >= Number(th.a ?? 70)) { gradePts = Number(ptsTbl.a) || 0; gradeStr = 'A'; }
+                    else if (percent >= Number(th.b ?? 60)) { gradePts = Number(ptsTbl.b) || 0; gradeStr = 'B'; }
+                    else { gradePts = Number(ptsTbl.c) || 0; gradeStr = 'C'; }
+                }
+
+                const inTopThree = (currentDensePos <= 3 || currentRank <= 3);
+                const effectivePos = currentDensePos <= 3 ? currentDensePos : (currentRank <= 3 ? currentRank : 0);
+                if (effectivePos === 1) posPts = Number(posTbl.p1) || 0;
+                else if (effectivePos === 2) posPts = Number(posTbl.p2) || 0;
+                else if (effectivePos === 3) posPts = Number(posTbl.p3) || 0;
+
+                return {
+                    ...r,
+                    rank: currentRank,
+                    densePos: currentDensePos,
+                    effectivePos,
+                    inTopThree,
+                    percent,
+                    grade: gradeStr,
+                    gradePts,
+                    posPts,
+                    totalPts: gradePts + posPts
+                };
+            });
+        }
+
         const teamPointsMap = {};
         const teamSet = new Set();
+        const allowAllTeam = !!sysSet.team_points_all_participants;
 
-        const enrichedRows = resultsArr.map((r, idx) => {
-            if (r.score !== previousScore) {
-                currentRank = idx + 1;
-                currentDensePos++;
-            }
-            previousScore = r.score;
-
-            const percent = maxMark > 0 ? (r.score / maxMark) * 100 : 0;
-            let gradePts = 0;
-            let posPts = 0;
-            let gradeStr = '-';
-            if (percent >= 50) {
-                if (percent >= Number(th.aplus || 90)) { gradePts = Number(ptsTbl.aplus) || 0; gradeStr = 'A+'; }
-                else if (percent >= Number(th.a || 70)) { gradePts = Number(ptsTbl.a) || 0; gradeStr = 'A'; }
-                else if (percent >= Number(th.b || 60)) { gradePts = Number(ptsTbl.b) || 0; gradeStr = 'B'; }
-                else { gradePts = Number(ptsTbl.c) || 0; gradeStr = 'C'; }
-            }
-
-            const effectivePos = currentDensePos <= 3 ? currentDensePos : (currentRank <= 3 ? currentRank : 0);
-            if (effectivePos === 1) posPts = Number(posTbl.p1) || 0;
-            else if (effectivePos === 2) posPts = Number(posTbl.p2) || 0;
-            else if (effectivePos === 3) posPts = Number(posTbl.p3) || 0;
-
-            const totalPts = gradePts + posPts;
+        const enrichedRows = scoredRows.map(r => {
             let displayName = r.name;
             if (comp.is_group && !displayName.endsWith('& PARTY')) {
                 displayName += ' & PARTY';
             }
 
+            const isExcluded = (typeof window.festosIsStudentExcludedFromLedger === 'function')
+                ? window.festosIsStudentExcludedFromLedger(r.id, comp, ledgerExclusions)
+                : false;
+            const eligibleForTeam = (allowAllTeam || !!r.inTopThree) && !isExcluded;
+
             teamSet.add(r.teamName);
-            teamPointsMap[r.teamName] = (teamPointsMap[r.teamName] || 0) + totalPts;
+            if (teamPointsMap[r.teamName] === undefined) teamPointsMap[r.teamName] = 0;
+            if (eligibleForTeam) {
+                teamPointsMap[r.teamName] += r.totalPts;
+            }
 
             return {
                 ...r,
                 displayName,
-                rank: currentRank,
-                effectivePos,
-                percent,
-                gradeStr,
-                gradePts,
-                posPts,
-                totalPts
+                gradeStr: r.grade || '-'
             };
         });
 

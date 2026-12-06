@@ -14,7 +14,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.4.3"></script>
+<script src="festos-core.js?v=4.6.0"></script>
     
     <!-- jsPDF & AutoTable for PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2465,23 +2465,25 @@
                 categoriesQuery = window.festosApplyFilter(categoriesQuery);
                 teamsQuery = window.festosApplyFilter(teamsQuery);
             }
-            const pointVal = window.festosGetSetting ? await window.festosGetSetting('point_system') : null;
+            const pointPromise = (typeof window.festosLoadPointSystemSettings === 'function')
+                ? window.festosLoadPointSystemSettings(null, { fresh: true })
+                : (window.festosGetSetting ? window.festosGetSetting('point_system', null, { fresh: true }) : null);
 
             const [
                 brandingRes,
-                setRes,
+                pointVal,
                 stagesRes,
                 catsRes,
                 teamsRes
             ] = await Promise.all([
                 fetchAndApplyBranding(),
-                pointVal ? Promise.resolve({ data: { value: pointVal } }) : supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle(),
+                pointPromise,
                 stagesQuery,
                 categoriesQuery,
                 teamsQuery
             ]);
             
-            if (setRes?.data?.value) systemSettings = setRes.data.value;
+            if (pointVal && typeof pointVal === 'object') systemSettings = { ...systemSettings, ...pointVal };
             allTeams = teamsRes?.data || [];
             
             const stageFilter = document.getElementById('filter-stage');
@@ -2522,64 +2524,84 @@ function calculateResults(judgements, savedAwards) {
         compGroups[j.competition_id].participants[pId].marks_array.push(parseFloat(j.awarded_mark));
     });
 
-    // 2. Calculate Averages & Assign Positions
+    // 2. Calculate Averages & Assign Positions (Canonical tie-aware logic matching Admin & Live Results)
     for (const [compId, compData] of Object.entries(compGroups)) {
         const limit = compData.comp_data.max_participants || 1;
         const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
-        
-        const registeredCount = compData.comp_data.participant_competitions?.length || 3;
-        const eligibleForPosPts = registeredCount >= 3;
 
-        const participantsArr = Object.values(compData.participants).map(p => {
-            let sortedMarks = p.marks_array.sort((a, b) => a - b);
-            if (sortedMarks.length >= 3) {
-                sortedMarks = sortedMarks.slice(1, sortedMarks.length - 1);
-            }
-            const sum = sortedMarks.reduce((a, b) => a + b, 0);
-            p.score = sum / sortedMarks.length;
-            return p;
-        }).sort((a, b) => b.score - a.score);
+        let scoredRows = [];
+        if (typeof window.festosComputeCompetitionResults === 'function') {
+            const entries = Object.values(compData.participants).map(p => ({ ...p, marks: p.marks_array }));
+            scoredRows = window.festosComputeCompetitionResults(entries, compData.comp_data, systemSettings).rows;
+        } else {
+            const participantsArr = Object.values(compData.participants).map(p => {
+                let sortedMarks = p.marks_array.slice().sort((a, b) => a - b);
+                if (sortedMarks.length >= 3) {
+                    sortedMarks = sortedMarks.slice(1, sortedMarks.length - 1);
+                }
+                const sum = sortedMarks.reduce((a, b) => a + b, 0);
+                p.score = sortedMarks.length > 0 ? sum / sortedMarks.length : 0;
+                return p;
+            }).sort((a, b) => b.score - a.score);
 
-        let currentRank = 1;
-        let previousScore = -1;
+            let currentRank = 1;
+            let currentDensePos = 0;
+            let previousScore = -1;
+            const th = systemSettings.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
+            const ptsTbl = systemSettings[`points_${sizeCat}`] || { aplus: 8, a: 7, b: 5, c: 3 };
+            const posTbl = systemSettings.pos_points || { p1: 3, p2: 2, p3: 1 };
 
-        computedResults[compId] = participantsArr.map((entry, idx) => {
+            scoredRows = participantsArr.map((entry, idx) => {
+                if (entry.score !== previousScore) {
+                    currentRank = idx + 1;
+                    currentDensePos++;
+                }
+                previousScore = entry.score;
+                const percent = (entry.score / (compData.comp_data.max_mark || 100)) * 100;
+                let grade = '-';
+                let gradePts = 0;
+                if (percent >= 50) {
+                    if (percent >= Number(th.aplus ?? 90)) { grade = 'A+'; gradePts = Number(ptsTbl.aplus) || 0; }
+                    else if (percent >= Number(th.a ?? 70)) { grade = 'A'; gradePts = Number(ptsTbl.a) || 0; }
+                    else if (percent >= Number(th.b ?? 60)) { grade = 'B'; gradePts = Number(ptsTbl.b) || 0; }
+                    else { grade = 'C'; gradePts = Number(ptsTbl.c) || 0; }
+                }
+                const inTopThree = (currentDensePos <= 3 || currentRank <= 3);
+                const effectivePos = currentDensePos <= 3 ? currentDensePos : (currentRank <= 3 ? currentRank : 0);
+                let posPts = 0;
+                if (effectivePos === 1) posPts = Number(posTbl.p1) || 0;
+                else if (effectivePos === 2) posPts = Number(posTbl.p2) || 0;
+                else if (effectivePos === 3) posPts = Number(posTbl.p3) || 0;
+                return {
+                    ...entry,
+                    score: entry.score,
+                    rank: currentRank,
+                    densePos: currentDensePos,
+                    effectivePos,
+                    inTopThree,
+                    grade,
+                    totalPts: gradePts + posPts
+                };
+            });
+        }
+
+        computedResults[compId] = scoredRows.map(entry => {
             const teamName = allTeams.find(t => t.id === entry.participant.team_id)?.name || 'IND';
             entry.participant.teams = { name: teamName };
-            
-            // --- AUTO-APPEND "& PARTY" FOR GROUP LEADERS ---
+
             if (compData.comp_data.is_group && !entry.participant.name.endsWith('& PARTY')) {
                 entry.participant.name += ' & PARTY';
             }
-            // ----------------------------------------------------
-            
-            if (entry.score !== previousScore) {
-                currentRank = idx + 1; 
-            }
-            previousScore = entry.score;
-            
-            let percent = (entry.score / (compData.comp_data.max_mark || 100)) * 100;
-            let grade = '-'; let gradePts = 0; let posPts = 0;
-
-            if (percent >= 50) {
-                if (percent >= systemSettings.thresholds.aplus) { grade = 'A+'; gradePts = systemSettings[`points_${sizeCat}`].aplus; }
-                else if (percent >= systemSettings.thresholds.a) { grade = 'A'; gradePts = systemSettings[`points_${sizeCat}`].a; }
-                else if (percent >= systemSettings.thresholds.b) { grade = 'B'; gradePts = systemSettings[`points_${sizeCat}`].b; }
-                else { grade = 'C'; gradePts = systemSettings[`points_${sizeCat}`].c; }
-            }
-            
-            if (eligibleForPosPts && currentRank <= 3) {
-                if (currentRank === 1) posPts = systemSettings.pos_points.p1;
-                else if (currentRank === 2) posPts = systemSettings.pos_points.p2;
-                else if (currentRank === 3) posPts = systemSettings.pos_points.p3;
-            }
 
             const savedRecord = savedAwards ? savedAwards.find(sa => sa.competition_id === compId && sa.participant_id === entry.participant.id) : null;
-            
+            const posVal = entry.effectivePos || entry.rank;
             return {
-                position: currentRank,
+                position: posVal,
+                inTopThree: !!entry.inTopThree,
                 participant: entry.participant,
-                mark: entry.score.toFixed(2), grade: grade, points: gradePts + posPts,
+                mark: Number(entry.score || 0).toFixed(2),
+                grade: entry.grade,
+                points: entry.totalPts,
                 award_given: savedRecord ? savedRecord.award_given : false
             };
         });
@@ -2591,8 +2613,14 @@ function calculateResults(judgements, savedAwards) {
 async function fetchData() {
             try {
                 try {
-                    const freshPt = window.festosGetSetting ? await window.festosGetSetting('point_system') : null;
+                    const freshPt = (typeof window.festosLoadPointSystemSettings === 'function')
+                        ? await window.festosLoadPointSystemSettings(null, { fresh: true })
+                        : (window.festosGetSetting ? await window.festosGetSetting('point_system', null, { fresh: true }) : null);
                     if (freshPt && typeof freshPt === 'object') systemSettings = { ...systemSettings, ...freshPt };
+                    if (typeof window.festosGetLedgerExclusions === 'function') {
+                        const excl = await window.festosGetLedgerExclusions(true);
+                        if (excl && typeof excl === 'object') window.cachedLedgerExclusions = excl;
+                    }
                 } catch (e) {}
                 let activeQuery = supabaseClient.from('competitions')
                     .select(`*, categories(id, name, is_general), stages(id, name, stage_no), participant_competitions ( is_present, code_letter, is_leader, participants ( name, unique_id, teams(name) ) )`)
@@ -3149,13 +3177,22 @@ if (allCompIds.length > 0) {
                 targetComps = targetComps.slice(0, limitCount);
             }
 
+            const allowAllTeam = !!systemSettings.team_points_all_participants;
             targetComps.forEach(comp => {
                 const list = computedResults[comp.id] || [];
                 list.forEach(r => {
                     const tId = r.participant?.team_id;
+                    const inTopThree = (r.inTopThree !== undefined) ? !!r.inTopThree : (r.position <= 3);
+                    const isExcluded = (typeof window.festosIsStudentExcludedFromLedger === 'function')
+                        ? window.festosIsStudentExcludedFromLedger(r.participant?.id, comp, window.cachedLedgerExclusions)
+                        : false;
+                    const eligibleForTeam = (allowAllTeam || inTopThree) && !isExcluded;
+
                     if (tId && scores[tId]) {
-                        const pts = parseFloat(r.points) || 0;
-                        scores[tId].score += pts;
+                        if (eligibleForTeam) {
+                            const pts = parseFloat(r.points) || 0;
+                            scores[tId].score += pts;
+                        }
                         if (r.position === 1) scores[tId].gold++;
                         else if (r.position === 2) scores[tId].silver++;
                         else if (r.position === 3) scores[tId].bronze++;

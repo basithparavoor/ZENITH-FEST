@@ -9,7 +9,7 @@
     <!-- Supabase JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.4.3"></script>
+<script src="festos-core.js?v=4.6.0"></script>
     
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -4421,7 +4421,9 @@
                         Promise.resolve({ data: resolvedFest || null }),
                     window.festosGetSetting ? window.festosGetSetting('system_branding', festId) : null,
                     window.festosGetSetting ? window.festosGetSetting('website_config', festId) : null,
-                    window.festosGetSetting ? window.festosGetSetting('point_system', festId) : null,
+                    (typeof window.festosLoadPointSystemSettings === 'function')
+                        ? window.festosLoadPointSystemSettings(festId, { fresh: true })
+                        : (window.festosGetSetting ? window.festosGetSetting('point_system', festId, { fresh: true }) : null),
                     window.festosGetSetting ? window.festosGetSetting('participant_classes', festId) : null,
                     compsCntQuery,
                     partsCntQuery,
@@ -4517,7 +4519,9 @@
 
                 // 7. Point System Settings
                 if (pointVal) {
-                    SYSTEM_SETTINGS = pointVal;
+                    SYSTEM_SETTINGS = (typeof window.festosNormalizePointSettings === 'function')
+                        ? window.festosNormalizePointSettings(pointVal)
+                        : { ...SYSTEM_SETTINGS, ...pointVal };
                     if (!SYSTEM_SETTINGS.poster_interval) SYSTEM_SETTINGS.poster_interval = 10;
                 }
 

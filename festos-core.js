@@ -4954,6 +4954,132 @@ async function festosSaveSetting(key, value, targetFestId = null) {
     return await client.from('settings').upsert({ id: festKey, value });
 }
 
+const FESTOS_DEFAULT_POINT_SETTINGS = {
+    thresholds: { aplus: 90, a: 70, b: 60, c: 50 },
+    points_solo: { aplus: 8, a: 7, b: 5, c: 3 },
+    points_small: { aplus: 12, a: 10, b: 7, c: 5 },
+    points_large: { aplus: 15, a: 12, b: 10, c: 7 },
+    pos_points: { p1: 3, p2: 2, p3: 1 },
+    poster_interval: 10,
+    announcer_offset: 30,
+    registration_offset: 15,
+    strict_start_time: true,
+    lock_date: '',
+    tm_access: true,
+    team_points_all_participants: false
+};
+
+/** Deep-merge festival point_system config with canonical FestOS defaults. */
+function festosNormalizePointSettings(rawVal) {
+    const src = (rawVal && typeof rawVal === 'object') ? rawVal : {};
+    return {
+        ...FESTOS_DEFAULT_POINT_SETTINGS,
+        ...src,
+        thresholds: { ...FESTOS_DEFAULT_POINT_SETTINGS.thresholds, ...(src.thresholds || {}) },
+        points_solo: { ...FESTOS_DEFAULT_POINT_SETTINGS.points_solo, ...(src.points_solo || {}) },
+        points_small: { ...FESTOS_DEFAULT_POINT_SETTINGS.points_small, ...(src.points_small || {}) },
+        points_large: { ...FESTOS_DEFAULT_POINT_SETTINGS.points_large, ...(src.points_large || {}) },
+        pos_points: { ...FESTOS_DEFAULT_POINT_SETTINGS.pos_points, ...(src.pos_points || {}) }
+    };
+}
+
+/** Always fetch the active festival's point_system (fresh by default) so all portals calculate identical points. */
+async function festosLoadPointSystemSettings(targetFestId = null, options = {}) {
+    const festId = targetFestId || festosAuth.getCurrentFestId();
+    const forceFresh = options.fresh !== false;
+    let val = await festosGetSetting('point_system', festId, { fresh: forceFresh });
+
+    const client = festosSupabase || (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+    if (!val && client) {
+        const key = festId ? `point_system_${festId}` : 'point_system';
+        try {
+            const { data } = await client.from('settings').select('value').eq('id', key).maybeSingle();
+            if (data && data.value) val = data.value;
+            if (!val && key !== 'point_system') {
+                const { data: legacyData } = await client.from('settings').select('value').eq('id', 'point_system').maybeSingle();
+                if (legacyData && legacyData.value) val = legacyData.value;
+            }
+        } catch (e) {}
+    }
+
+    const normalized = festosNormalizePointSettings(val);
+    if (val) {
+        const festKey = festosGetSettingKey('point_system', festId);
+        _festosSettingsMemCache.set(festKey, normalized);
+        try { localStorage.setItem('festos_cfg_' + festKey, JSON.stringify(normalized)); } catch (e) {}
+    }
+    return normalized;
+}
+
+/** Shared scoring engine: trimmed mean, tie-aware Olympic ranking, grade & position points. */
+function festosComputeCompetitionResults(entriesWithMarks, comp = {}, rawSettings = {}) {
+    const sysSet = festosNormalizePointSettings(rawSettings);
+    const maxMark = Number(comp.max_mark || 100);
+    const limit = Number(comp.max_participants || 1);
+    const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+    const th = sysSet.thresholds;
+    const ptsTable = sysSet[`points_${sizeCat}`] || sysSet.points_solo;
+    const posTable = sysSet.pos_points;
+
+    let usedTrimmedMean = false;
+    const scored = (entriesWithMarks || []).map(entry => {
+        const validMarks = (entry.marks || []).map(m => parseFloat(m)).filter(m => !isNaN(m)).sort((a, b) => a - b);
+        let calcMarks = validMarks;
+        if (calcMarks.length >= 3) {
+            usedTrimmedMean = true;
+            calcMarks = calcMarks.slice(1, calcMarks.length - 1);
+        }
+        const sum = calcMarks.reduce((a, b) => a + b, 0);
+        const avgMark = calcMarks.length > 0 ? sum / calcMarks.length : 0;
+        return { ...entry, avgMark, score: avgMark };
+    }).sort((a, b) => b.score - a.score);
+
+    let currentRank = 1;
+    let currentDensePos = 0;
+    let previousScore = -1;
+
+    const rows = scored.map((entry, idx) => {
+        if (entry.score !== previousScore) {
+            currentRank = idx + 1;
+            currentDensePos++;
+        }
+        previousScore = entry.score;
+
+        const percent = maxMark > 0 ? (entry.score / maxMark) * 100 : 0;
+        let grade = '-';
+        let gradePts = 0;
+        if (percent >= 50) {
+            if (percent >= Number(th.aplus ?? 90)) { grade = 'A+'; gradePts = Number(ptsTable.aplus) || 0; }
+            else if (percent >= Number(th.a ?? 70)) { grade = 'A'; gradePts = Number(ptsTable.a) || 0; }
+            else if (percent >= Number(th.b ?? 60)) { grade = 'B'; gradePts = Number(ptsTable.b) || 0; }
+            else { grade = 'C'; gradePts = Number(ptsTable.c) || 0; }
+        }
+
+        const inTopThree = (currentDensePos <= 3 || currentRank <= 3);
+        const effectivePos = currentDensePos <= 3 ? currentDensePos : (currentRank <= 3 ? currentRank : 0);
+        let posPts = 0;
+        if (effectivePos === 1) posPts = Number(posTable.p1) || 0;
+        else if (effectivePos === 2) posPts = Number(posTable.p2) || 0;
+        else if (effectivePos === 3) posPts = Number(posTable.p3) || 0;
+
+        const totalPts = gradePts + posPts;
+        return {
+            ...entry,
+            rank: currentRank,
+            densePos: currentDensePos,
+            effectivePos,
+            inTopThree,
+            percent,
+            grade,
+            gradePts,
+            posPts,
+            totalPts
+        };
+    });
+
+    return { rows, sizeCat, maxMark, usedTrimmedMean, settings: sysSet };
+}
+
 // Universal Festival Branding Details Helper
 festosBranding.getDetails = function(targetFestId = null) {
     const fid = targetFestId || festosAuth.getCurrentFestId();
@@ -6556,6 +6682,10 @@ if (typeof window !== 'undefined') {
     window.festosGetSettingKey = festosGetSettingKey;
     window.festosGetSetting = festosGetSetting;
     window.festosSaveSetting = festosSaveSetting;
+    window.FESTOS_DEFAULT_POINT_SETTINGS = FESTOS_DEFAULT_POINT_SETTINGS;
+    window.festosNormalizePointSettings = festosNormalizePointSettings;
+    window.festosLoadPointSystemSettings = festosLoadPointSystemSettings;
+    window.festosComputeCompetitionResults = festosComputeCompetitionResults;
     window.festosGetCategoryLimitConfig = festosGetCategoryLimitConfig;
     window.festosSaveCategoryLimitConfig = festosSaveCategoryLimitConfig;
     window.festosGetAdminCategoryLimitConfig = festosGetCategoryLimitConfig;

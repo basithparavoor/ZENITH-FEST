@@ -7,7 +7,7 @@
     <!-- Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.4.3"></script>
+<script src="festos-core.js?v=4.6.0"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
@@ -581,9 +581,13 @@
                 }
 
                 // 2. Fetch Point System Settings
-                const pointVal = window.festosGetSetting ? await window.festosGetSetting('point_system') : null;
-                const setData = pointVal ? { value: pointVal } : (await supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle()).data;
-                if (setData && setData.value) systemSettings = setData.value;
+                if (typeof window.festosLoadPointSystemSettings === 'function') {
+                    systemSettings = await window.festosLoadPointSystemSettings(null, { fresh: true });
+                } else {
+                    const pointVal = window.festosGetSetting ? await window.festosGetSetting('point_system', null, { fresh: true }) : null;
+                    const setData = pointVal ? { value: pointVal } : (await supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle()).data;
+                    if (setData && setData.value) systemSettings = setData.value;
+                }
 
                 // 3. Fetch Teams
                 let teamsQuery = supabaseClient.from('teams').select('*').order('name');

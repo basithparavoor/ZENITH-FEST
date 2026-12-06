@@ -446,9 +446,11 @@ async function fetchAllData(forceFresh = false, isBackgroundSync = false) {
             ? supabaseClient.from('teams').select('name, manager_name, assistant_manager_name').eq('id', myTeamId).maybeSingle()
             : Promise.resolve({ data: null });
 
-        const pointPromise = window.festosGetSetting 
-            ? window.festosGetSetting('point_system', null, { fresh: forceFresh }) 
-            : supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle().then(r => r.data?.value);
+        const pointPromise = (typeof window.festosLoadPointSystemSettings === 'function')
+            ? window.festosLoadPointSystemSettings(null, { fresh: true })
+            : (window.festosGetSetting
+                ? window.festosGetSetting('point_system', null, { fresh: true })
+                : supabaseClient.from('settings').select('value').eq('id', 'point_system').maybeSingle().then(r => r.data?.value));
 
         const schedPromise = window.festosGetSetting 
             ? window.festosGetSetting('master_schedule', null, { fresh: forceFresh }) 
@@ -511,8 +513,11 @@ async function fetchAllData(forceFresh = false, isBackgroundSync = false) {
         }
 
         // 2. Process Point System & Lock Settings
-        if (pointSysVal) {
-            systemSettings = pointSysVal;
+        if (pointSysVal || typeof window.festosNormalizePointSettings === 'function') {
+            systemSettings = (typeof window.festosNormalizePointSettings === 'function')
+                ? window.festosNormalizePointSettings(pointSysVal)
+                : (pointSysVal || {});
+            window.systemSettings = systemSettings;
             if (systemSettings.tm_access === false) {
                 isAssignmentLocked = true;
             }
@@ -3958,8 +3963,11 @@ function computeTeamResults() {
         compJudgementsMap[cId][pId].push(mark);
     });
 
-    const thresholds = systemSettings.thresholds || { aplus: 90, a: 80, b: 70, c: 60 };
-    const posPoints = systemSettings.pos_points || { p1: 10, p2: 5, p3: 3 };
+    const normSettings = (typeof window.festosNormalizePointSettings === 'function')
+        ? window.festosNormalizePointSettings(systemSettings)
+        : (systemSettings || {});
+    const thresholds = normSettings.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
+    const posPoints = normSettings.pos_points || { p1: 3, p2: 2, p3: 1 };
 
     // Initialize student results tracker
     const studentResultsMap = {};
@@ -4012,7 +4020,10 @@ function computeTeamResults() {
         const maxMark = comp.max_mark || 100;
         const limit = comp.max_participants || 1;
         const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
-        const gradePointsTable = systemSettings[`points_${sizeCat}`] || { aplus: 5, a: 3, b: 2, c: 1 };
+        const defaultGradeTbl = sizeCat === 'large'
+            ? { aplus: 15, a: 12, b: 10, c: 7 }
+            : (sizeCat === 'small' ? { aplus: 12, a: 10, b: 7, c: 5 } : { aplus: 8, a: 7, b: 5, c: 3 });
+        const gradePointsTable = normSettings[`points_${sizeCat}`] || defaultGradeTbl;
 
         const rankedEntriesMap = {};
         participantsArr.forEach((entry, idx) => {
@@ -4028,9 +4039,9 @@ function computeTeamResults() {
             let grade = '-';
             let gradePts = 0;
             if (percent >= 50) {
-                if (percent >= Number(thresholds.aplus || 90)) { grade = 'A+'; gradePts = Number(gradePointsTable.aplus || 0); }
-                else if (percent >= Number(thresholds.a || 80)) { grade = 'A'; gradePts = Number(gradePointsTable.a || 0); }
-                else if (percent >= Number(thresholds.b || 70)) { grade = 'B'; gradePts = Number(gradePointsTable.b || 0); }
+                if (percent >= Number(thresholds.aplus ?? 90)) { grade = 'A+'; gradePts = Number(gradePointsTable.aplus || 0); }
+                else if (percent >= Number(thresholds.a ?? 70)) { grade = 'A'; gradePts = Number(gradePointsTable.a || 0); }
+                else if (percent >= Number(thresholds.b ?? 60)) { grade = 'B'; gradePts = Number(gradePointsTable.b || 0); }
                 else { grade = 'C'; gradePts = Number(gradePointsTable.c || 0); }
             }
 
