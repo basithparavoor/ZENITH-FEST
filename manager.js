@@ -674,123 +674,354 @@ function toggleBulkActions() {
 }
 
 
+function escapeMgrHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+let currentResultsPreviewState = null;
+
+function closeResultsPreviewModal() {
+    document.getElementById('resultsPreviewModal')?.classList.remove('active');
+}
+
+function renderResultsPreviewList() {
+    const state = currentResultsPreviewState;
+    const bodyEl = document.getElementById('rp-modal-body');
+    if (!state || !bodyEl) return;
+
+    const q = (document.getElementById('rp-search-input')?.value || '').trim().toLowerCase();
+    const teamFilter = document.getElementById('rp-team-filter')?.value || '';
+
+    const filtered = state.rows.filter(r => {
+        if (teamFilter && r.teamName !== teamFilter) return false;
+        if (q) {
+            const hay = (r.displayName + ' ' + r.uniqueId + ' ' + r.teamName + ' ' + r.gradeStr).toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        bodyEl.innerHTML = '<div style="text-align:center; padding:2.5rem 1rem; color:var(--text-muted); font-weight:600;">No participants match your search or team filter.</div>';
+        return;
+    }
+
+    bodyEl.innerHTML = filtered.map(r => {
+        let rankChip = `<span class="badge" style="background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; font-weight:800; min-width:52px; justify-content:center;">#${r.rank}</span>`;
+        if (r.effectivePos === 1) rankChip = '<span class="badge" style="background:#FEF3C7; color:#B45309; border:1px solid #FCD34D; font-weight:800; min-width:62px; justify-content:center;">1ST</span>';
+        else if (r.effectivePos === 2) rankChip = '<span class="badge" style="background:#F1F5F9; color:#334155; border:1px solid #CBD5E1; font-weight:800; min-width:62px; justify-content:center;">2ND</span>';
+        else if (r.effectivePos === 3) rankChip = '<span class="badge" style="background:#FFEDD5; color:#C2410C; border:1px solid #FDBA74; font-weight:800; min-width:62px; justify-content:center;">3RD</span>';
+
+        const gradeChip = r.gradeStr && r.gradeStr !== '-'
+            ? `<span class="badge" style="background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; font-weight:800;">GR ${escapeMgrHtml(r.gradeStr)}</span>`
+            : '<span class="badge" style="background:#F8FAFC; color:#64748B; border:1px solid #E2E8F0; font-weight:700;">NO GRADE</span>';
+
+        const teamChip = `<span class="badge" style="background:#ECFEFF; color:#0E7490; border:1px solid #A5F3FC; font-weight:700;"><i class="ph-bold ph-users-three" style="margin-right:3px;"></i>${escapeMgrHtml(r.teamName)}</span>`;
+        const idChip = r.uniqueId ? `<span style="font-family:monospace; font-size:0.75rem; font-weight:700; color:var(--text-muted); background:#F1F5F9; padding:2px 6px; border-radius:4px;">${escapeMgrHtml(r.uniqueId)}</span>` : '';
+        const judgeDetail = r.judgeScores.length > 0
+            ? r.judgeScores.map(js => `${escapeMgrHtml(js.judge)}: <b>${js.mark}</b>`).join(' &bull; ')
+            : '';
+
+        return `
+            <div style="background:white; border:1px solid var(--border); border-radius:12px; padding:0.85rem 1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                <div style="display:flex; align-items:flex-start; gap:0.75rem; flex:1; min-width:220px;">
+                    <div style="padding-top:2px;">${rankChip}</div>
+                    <div style="min-width:0; flex:1;">
+                        <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                            <strong style="color:var(--text-main); font-size:0.98rem; font-weight:800;">${escapeMgrHtml(r.displayName)}</strong>
+                            ${idChip}
+                            ${teamChip}
+                        </div>
+                        <div style="font-size:0.78rem; color:var(--text-muted); font-weight:600; margin-top:4px; display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+                            <span>Avg: <b style="color:var(--text-main);">${r.score.toFixed(2)}</b> / ${state.maxMark} (${r.percent.toFixed(1)}%)</span>
+                            ${judgeDetail ? `<span style="opacity:0.65;">|</span><span>${judgeDetail}</span>` : ''}
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                    ${gradeChip}
+                    <span class="badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; font-weight:800;" title="Grade: ${r.gradePts} + Position: ${r.posPts}">${r.totalPts} PTS</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function copyResultsPreviewText() {
+    const state = currentResultsPreviewState;
+    if (!state || !state.rows || state.rows.length === 0) return;
+    const outLines = [
+        `${state.compName} (${state.catName})`,
+        `Status: ${state.isPublished ? 'Published Live' : 'Pending Publication'} | Max Marks: ${state.maxMark}`,
+        '---',
+        ...state.rows.map(r => `${r.rank}. ${r.displayName}${r.uniqueId ? ' [' + r.uniqueId + ']' : ''} | Team: ${r.teamName} | Avg: ${r.score.toFixed(2)}/${state.maxMark} | Grade: ${r.gradeStr} | ${r.totalPts} PTS`)
+    ];
+    const txt = outLines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('Standings copied to clipboard!', 'success')).catch(() => showToast('Could not copy automatically.', 'error'));
+    } else {
+        showToast('Clipboard not supported on this browser.', 'error');
+    }
+}
+
 async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
+    const modal = document.getElementById('resultsPreviewModal');
+    const bodyEl = document.getElementById('rp-modal-body');
+    const badgesEl = document.getElementById('rp-modal-badges');
+    const titleEl = document.getElementById('rp-modal-title');
+    const subEl = document.getElementById('rp-modal-subtitle');
+    const kpisEl = document.getElementById('rp-modal-kpis');
+    const teamSumEl = document.getElementById('rp-modal-team-summary');
+    const searchEl = document.getElementById('rp-search-input');
+    const teamFilterEl = document.getElementById('rp-team-filter');
+    const btnEdit = document.getElementById('rp-btn-edit');
+    const btnPrimary = document.getElementById('rp-btn-primary-action');
+
+    if (searchEl) searchEl.value = '';
+    if (teamFilterEl) teamFilterEl.innerHTML = '<option value="">All Teams</option>';
+    if (badgesEl) badgesEl.innerHTML = '';
+    if (titleEl) titleEl.textContent = 'Loading Results Preview...';
+    if (subEl) subEl.textContent = '';
+    if (kpisEl) kpisEl.innerHTML = '';
+    if (teamSumEl) teamSumEl.innerHTML = '';
+    if (bodyEl) bodyEl.innerHTML = '<div style="text-align:center; padding:2.5rem;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite; color:var(--primary);"></i><p style="margin-top:0.5rem; color:var(--text-muted); font-weight:600;">Calculating standings &amp; team points...</p></div>';
+    if (modal) modal.classList.add('active');
+
     try {
         let sysSet = {
-    thresholds: { aplus: 90, a: 70, b: 60, c: 50 },
-    points_solo: { aplus: 8, a: 7, b: 5, c: 3 },
-    points_small: { aplus: 12, a: 10, b: 7, c: 5 },
-    points_large: { aplus: 15, a: 12, b: 10, c: 7 },
-    pos_points: { p1: 3, p2: 2, p3: 1 },
-    poster_interval: 10,
-    tm_access: true
-};
-        const { data: settingsData } = await window.db.from('settings').select('value').eq('id', 'point_system').maybeSingle();
-        if (settingsData && settingsData.value) sysSet = settingsData.value;
+            thresholds: { aplus: 90, a: 70, b: 60, c: 50 },
+            points_solo: { aplus: 8, a: 7, b: 5, c: 3 },
+            points_small: { aplus: 12, a: 10, b: 7, c: 5 },
+            points_large: { aplus: 15, a: 12, b: 10, c: 7 },
+            pos_points: { p1: 3, p2: 2, p3: 1 },
+            poster_interval: 10,
+            tm_access: true
+        };
+        let loadedSettings = null;
+        if (typeof window.festosGetSetting === 'function') {
+            loadedSettings = await window.festosGetSetting('point_system').catch(() => null);
+        }
+        if (!loadedSettings) {
+            const { data: settingsData } = await window.db.from('settings').select('value').eq('id', 'point_system').maybeSingle();
+            loadedSettings = settingsData?.value || null;
+        }
+        if (loadedSettings && typeof loadedSettings === 'object') {
+            sysSet = { ...sysSet, ...loadedSettings };
+        }
 
-        const { data: comp } = await window.db.from('competitions').select('*, participant_competitions(count)').eq('id', compId).single();
-        if (!comp) throw new Error("Competition not found.");
-        
-        const maxMark = comp.max_mark || 100;
+        const { data: comp } = await window.db
+            .from('competitions')
+            .select('*, categories(id, name, is_general), stages(id, name), participant_competitions(count)')
+            .eq('id', compId)
+            .single();
+        if (!comp) throw new Error('Competition not found.');
+
+        const maxMark = Number(comp.max_mark || legacyMaxMark || 100);
         const limit = comp.max_participants || 1;
         const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+        const sizeLabel = limit >= 4 ? 'Large Group' : (limit >= 2 ? 'Small Group' : 'Solo');
 
         const { data: judgements, error } = await window.db
             .from('judgements')
-            .select('participant_id, awarded_mark, participants(name)')
+            .select('participant_id, awarded_mark, judge_id, participants(id, name, unique_id, team_id, teams(id, name)), users(username)')
             .eq('competition_id', compId)
-            .not('participant_id', 'is', null) 
+            .not('participant_id', 'is', null)
             .not('awarded_mark', 'is', null);
 
         if (error) throw error;
         if (!judgements || judgements.length === 0) {
-            return showToast("No scores available to preview yet.", "error");
+            closeResultsPreviewModal();
+            return showToast('No scores available to preview yet.', 'error');
         }
 
         const pMap = {};
+        const judgeNameSet = new Set();
         judgements.forEach(j => {
-            if (!pMap[j.participant_id]) {
-                pMap[j.participant_id] = { name: j.participants?.name || 'Unknown', marks: [] };
+            const pid = String(j.participant_id);
+            const jUser = j.users?.username || 'Judge';
+            judgeNameSet.add(jUser);
+            if (!pMap[pid]) {
+                pMap[pid] = {
+                    id: pid,
+                    name: j.participants?.name || 'Unknown',
+                    uniqueId: j.participants?.unique_id || '',
+                    teamName: j.participants?.teams?.name || 'Independent',
+                    marks: [],
+                    judgeScores: []
+                };
             }
-            pMap[j.participant_id].marks.push(parseFloat(j.awarded_mark));
+            const markNum = parseFloat(j.awarded_mark);
+            if (!isNaN(markNum)) {
+                pMap[pid].marks.push(markNum);
+                pMap[pid].judgeScores.push({ judge: jUser, mark: markNum });
+            }
         });
 
+        let usedTrimmedMean = false;
         const resultsArr = Object.values(pMap).map(p => {
-            let sortedMarks = p.marks.sort((a, b) => a - b);
+            let sortedMarks = p.marks.slice().sort((a, b) => a - b);
             if (sortedMarks.length >= 3) {
+                usedTrimmedMean = true;
                 sortedMarks = sortedMarks.slice(1, sortedMarks.length - 1);
             }
             const sum = sortedMarks.reduce((a, b) => a + b, 0);
-            p.score = sum / sortedMarks.length;
+            p.score = sortedMarks.length > 0 ? sum / sortedMarks.length : 0;
             return p;
         }).sort((a, b) => b.score - a.score);
 
-        let previewHTML = `<div style="text-align: left; margin-top: 10px; padding: 10px; background: rgba(255,255,255,0.5); border-radius: 8px; max-height: 250px; overflow-y: auto;">`;
-        
         let currentRank = 1;
+        let currentDensePos = 0;
         let previousScore = -1;
+        const th = sysSet.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
+        const ptsTbl = sysSet[`points_${sizeCat}`] || { aplus: 8, a: 7, b: 5, c: 3 };
+        const posTbl = sysSet.pos_points || { p1: 3, p2: 2, p3: 1 };
+        const teamPointsMap = {};
+        const teamSet = new Set();
 
-        resultsArr.forEach((r, idx) => {
-            // Update rank only if the score is different from the previous participant
+        const enrichedRows = resultsArr.map((r, idx) => {
             if (r.score !== previousScore) {
                 currentRank = idx + 1;
+                currentDensePos++;
             }
             previousScore = r.score;
 
-            let percent = (r.score / maxMark) * 100;
-            let gradePts = 0; let posPts = 0; let gradeStr = '-';
-
-            // 1. Assign Grade Points ONLY if >= 50%
+            const percent = maxMark > 0 ? (r.score / maxMark) * 100 : 0;
+            let gradePts = 0;
+            let posPts = 0;
+            let gradeStr = '-';
             if (percent >= 50) {
-                if (percent >= sysSet.thresholds.aplus) { gradePts = Number(sysSet[`points_${sizeCat}`].aplus); gradeStr = 'A+'; }
-                else if (percent >= sysSet.thresholds.a) { gradePts = Number(sysSet[`points_${sizeCat}`].a); gradeStr = 'A'; }
-                else if (percent >= sysSet.thresholds.b) { gradePts = Number(sysSet[`points_${sizeCat}`].b); gradeStr = 'B'; }
-                else { gradePts = Number(sysSet[`points_${sizeCat}`].c); gradeStr = 'C'; }
+                if (percent >= Number(th.aplus || 90)) { gradePts = Number(ptsTbl.aplus) || 0; gradeStr = 'A+'; }
+                else if (percent >= Number(th.a || 70)) { gradePts = Number(ptsTbl.a) || 0; gradeStr = 'A'; }
+                else if (percent >= Number(th.b || 60)) { gradePts = Number(ptsTbl.b) || 0; gradeStr = 'B'; }
+                else { gradePts = Number(ptsTbl.c) || 0; gradeStr = 'C'; }
             }
-            
-            // 2. Assign Position Points ALWAYS (Removed the 3-participant limit)
-            if (currentRank <= 3) {
-                if (currentRank === 1) posPts = Number(sysSet.pos_points.p1) || 0;
-                else if (currentRank === 2) posPts = Number(sysSet.pos_points.p2) || 0;
-                else if (currentRank === 3) posPts = Number(sysSet.pos_points.p3) || 0;
-            }
-            
-            const totalPts = gradePts + posPts;
 
-            // APPEND "& PARTY" FOR GROUP EVENTS
+            const effectivePos = currentDensePos <= 3 ? currentDensePos : (currentRank <= 3 ? currentRank : 0);
+            if (effectivePos === 1) posPts = Number(posTbl.p1) || 0;
+            else if (effectivePos === 2) posPts = Number(posTbl.p2) || 0;
+            else if (effectivePos === 3) posPts = Number(posTbl.p3) || 0;
+
+            const totalPts = gradePts + posPts;
             let displayName = r.name;
             if (comp.is_group && !displayName.endsWith('& PARTY')) {
                 displayName += ' & PARTY';
             }
-            
-            previewHTML += `
-            <div style="margin-bottom: 8px; border-bottom: 1px solid var(--border); padding-bottom: 6px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong style="color:var(--text-main); font-size:0.95rem;">${currentRank}. ${displayName}</strong>
-                    <span class="badge" style="background:var(--primary-light); color:var(--primary); font-size:0.75rem;">${gradeStr} | ${totalPts} PTS</span>
-                </div>
-                <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
-                    Avg Mark: <b>${r.score.toFixed(2)}</b> / ${maxMark}
-                </div>
-            </div>`;
-        });
-        previewHTML += `</div>`;
 
-        showToast(`Results Preview <br> ${previewHTML}`, 'success');
-        
-        const toasts = document.querySelectorAll('.toast');
-        if (toasts.length > 0) {
-            const latestToast = toasts[toasts.length - 1];
-            latestToast.style.width = '350px';
-            latestToast.style.alignItems = 'flex-start';
+            teamSet.add(r.teamName);
+            teamPointsMap[r.teamName] = (teamPointsMap[r.teamName] || 0) + totalPts;
+
+            return {
+                ...r,
+                displayName,
+                rank: currentRank,
+                effectivePos,
+                percent,
+                gradeStr,
+                gradePts,
+                posPts,
+                totalPts
+            };
+        });
+
+        const isPublished = comp.status === 'published';
+        const catName = comp.categories?.name || (legacyIsGeneral ? 'General' : 'Uncategorized');
+        const stageName = comp.stages?.name || '';
+
+        currentResultsPreviewState = {
+            compId,
+            compName: comp.name,
+            catName,
+            stageName,
+            maxMark,
+            isPublished,
+            rows: enrichedRows
+        };
+
+        if (badgesEl) {
+            badgesEl.innerHTML = `
+                <span class="badge" style="background:${isPublished ? '#DCFCE7' : '#FEF3C7'}; color:${isPublished ? '#15803D' : '#B45309'}; font-weight:800;">${isPublished ? 'LIVE PUBLISHED' : 'READY TO PUBLISH'}</span>
+                <span class="badge" style="background:var(--primary-light); color:var(--primary); font-weight:700;">${escapeMgrHtml(catName)}</span>
+                ${stageName ? `<span class="badge" style="background:#F5F3FF; color:#7C3AED; font-weight:700;">${escapeMgrHtml(stageName)}</span>` : ''}
+                <span class="badge" style="background:#F1F5F9; color:#475569; font-weight:700;">${comp.is_group ? 'GROUP EVENT' : 'SOLO EVENT'}</span>
+            `;
         }
-        
+        if (titleEl) titleEl.textContent = comp.name;
+        if (subEl) subEl.textContent = `Max Marks: ${maxMark} • Point Tier: ${sizeLabel} • ${usedTrimmedMean ? 'Trimmed Mean Applied (3+ Judges)' : 'Direct Average'}`;
+
+        const winnersCount = enrichedRows.filter(r => r.effectivePos >= 1 && r.effectivePos <= 3).length;
+        const totalAwardedPts = enrichedRows.reduce((acc, r) => acc + r.totalPts, 0);
+        if (kpisEl) {
+            kpisEl.innerHTML = `
+                <div style="background:var(--bg-main); border:1px solid var(--border); border-radius:10px; padding:0.6rem 0.75rem; text-align:center;">
+                    <div style="font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Contestants</div>
+                    <div style="font-size:1.25rem; font-weight:800; color:var(--text-main);">${enrichedRows.length}</div>
+                </div>
+                <div style="background:var(--bg-main); border:1px solid var(--border); border-radius:10px; padding:0.6rem 0.75rem; text-align:center;">
+                    <div style="font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Judges</div>
+                    <div style="font-size:1.25rem; font-weight:800; color:var(--primary);">${judgeNameSet.size}</div>
+                </div>
+                <div style="background:#FFFBEB; border:1px solid #FCD34D; border-radius:10px; padding:0.6rem 0.75rem; text-align:center;">
+                    <div style="font-size:0.7rem; font-weight:700; color:#92400E; text-transform:uppercase;">Podium Winners</div>
+                    <div style="font-size:1.25rem; font-weight:800; color:#B45309;">${winnersCount}</div>
+                </div>
+                <div style="background:#ECFDF5; border:1px solid #A7F3D0; border-radius:10px; padding:0.6rem 0.75rem; text-align:center;">
+                    <div style="font-size:0.7rem; font-weight:700; color:#065F46; text-transform:uppercase;">Total Points</div>
+                    <div style="font-size:1.25rem; font-weight:800; color:#047857;">${totalAwardedPts}</div>
+                </div>
+            `;
+        }
+
+        const sortedTeamEntries = Object.entries(teamPointsMap).sort((a, b) => b[1] - a[1]);
+        if (teamSumEl) {
+            teamSumEl.innerHTML = '<span style="font-size:0.75rem; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Team Tally:</span>' +
+                sortedTeamEntries.map(([tName, tPts]) => `<span class="badge" style="background:#ECFEFF; color:#0E7490; border:1px solid #A5F3FC; font-weight:700;">${escapeMgrHtml(tName)}: <b>${tPts} PTS</b></span>`).join('');
+        }
+
+        if (teamFilterEl) {
+            teamFilterEl.innerHTML = '<option value="">All Teams (' + teamSet.size + ')</option>' +
+                Array.from(teamSet).sort().map(t => `<option value="${escapeMgrHtml(t)}">${escapeMgrHtml(t)}</option>`).join('');
+        }
+
+        if (btnEdit) {
+            btnEdit.onclick = () => {
+                closeResultsPreviewModal();
+                openEditPointsModal(compId);
+            };
+        }
+        if (btnPrimary) {
+            if (isPublished) {
+                btnPrimary.className = 'btn btn-outline';
+                btnPrimary.style.color = 'var(--danger)';
+                btnPrimary.style.borderColor = 'var(--danger)';
+                btnPrimary.innerHTML = '<i class="ph ph-arrow-u-up-left"></i> Revert to Pending';
+                btnPrimary.onclick = () => {
+                    closeResultsPreviewModal();
+                    revertPublishedResult(compId, btnPrimary);
+                };
+            } else {
+                btnPrimary.className = 'btn btn-success';
+                btnPrimary.style.color = 'white';
+                btnPrimary.style.borderColor = 'transparent';
+                btnPrimary.innerHTML = '<i class="ph-bold ph-megaphone-simple"></i> Publish Result';
+                btnPrimary.onclick = () => {
+                    closeResultsPreviewModal();
+                    publishCompetition(compId, btnPrimary);
+                };
+            }
+        }
+
+        renderResultsPreviewList();
     } catch (err) {
-        console.error("Preview Generation Error:", err);
-        showToast("An error occurred while generating the preview.", "error");
+        console.error('Preview Generation Error:', err);
+        if (bodyEl) bodyEl.innerHTML = `<p style="color:var(--danger); text-align:center; padding:2rem; font-weight:700;">Failed to generate preview: ${escapeMgrHtml(err.message)}</p>`;
+        showToast('An error occurred while generating the preview.', 'error');
     }
 }
-
 // --- NEW: Select All Logic ---
 function toggleSelectAll(selectAllCheckbox) {
     const checkboxes = document.querySelectorAll('.comp-checkbox');
@@ -806,31 +1037,91 @@ function toggleSelectAll(selectAllCheckbox) {
 
 let currentEditingCompId = null;
 
+let currentEditMaxMark = 100;
+
+function filterEditPointsList() {
+    const q = (document.getElementById('edit-points-search')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#edit-points-body .edit-point-item').forEach(row => {
+        const hay = row.getAttribute('data-search') || '';
+        row.style.display = !q || hay.includes(q) ? 'flex' : 'none';
+    });
+}
+
+function updateEditMarkLiveMeta(inputEl) {
+    const val = parseFloat(inputEl.value);
+    const metaEl = inputEl.parentElement?.querySelector('.edit-mark-live-pct');
+    if (!metaEl) return;
+    if (isNaN(val)) {
+        metaEl.textContent = '-';
+        metaEl.style.color = 'var(--text-muted)';
+        return;
+    }
+    const pct = currentEditMaxMark > 0 ? (val / currentEditMaxMark) * 100 : 0;
+    if (val > currentEditMaxMark) {
+        metaEl.textContent = `Over Max (${currentEditMaxMark})!`;
+        metaEl.style.color = 'var(--danger)';
+    } else {
+        metaEl.textContent = `${pct.toFixed(1)}%`;
+        metaEl.style.color = pct >= 50 ? 'var(--success)' : 'var(--text-muted)';
+    }
+}
+
 async function openEditPointsModal(compId) {
     currentEditingCompId = compId;
     const modalBody = document.getElementById('edit-points-body');
     const saveBtn = document.getElementById('save-points-btn');
-    
-    modalBody.innerHTML = `<div style="text-align:center; padding:2rem;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite;"></i><p>Loading marks...</p></div>`;
+    const titleEl = document.getElementById('edit-points-title');
+    const subEl = document.getElementById('edit-points-subtitle');
+    const statusEl = document.getElementById('edit-points-status-badge');
+    const searchEl = document.getElementById('edit-points-search');
+
+    if (searchEl) searchEl.value = '';
+    if (titleEl) titleEl.textContent = 'Edit Results';
+    if (subEl) subEl.textContent = 'Loading marks...';
+
+    modalBody.innerHTML = '<div style="text-align:center; padding:2rem;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite;"></i><p>Loading marks...</p></div>';
     document.getElementById('edit-points-modal').classList.add('active');
 
     try {
-        // Fetch comp details to check if it's a group
-        const { data: comp } = await window.db.from('competitions').select('is_group, fest_id').eq('id', compId).single();
+        const { data: comp } = await window.db
+            .from('competitions')
+            .select('name, max_mark, is_group, status, fest_id, categories(name)')
+            .eq('id', compId)
+            .single();
 
-        // Fetch all judgements for this competition that have actual marks
+        currentEditMaxMark = Number(comp?.max_mark || 100);
+        if (titleEl && comp?.name) titleEl.textContent = `Edit Scores: ${comp.name}`;
+        if (statusEl) {
+            const isPub = comp?.status === 'published';
+            statusEl.textContent = isPub ? 'LIVE PUBLISHED' : 'PENDING PUBLICATION';
+            statusEl.style.background = isPub ? '#DCFCE7' : '#FEF3C7';
+            statusEl.style.color = isPub ? '#15803D' : '#B45309';
+        }
+
         const { data: judgements, error } = await window.db
             .from('judgements')
-            .select('id, participant_id, awarded_mark, fest_id, participants(name), users(username)')
+            .select('id, participant_id, awarded_mark, fest_id, participants(name, unique_id, team_id, teams(name)), users(username)')
             .eq('competition_id', compId)
             .not('participant_id', 'is', null);
 
         if (error) throw error;
 
         if (!judgements || judgements.length === 0) {
-            modalBody.innerHTML = `<p style="text-align: center; color: var(--text-muted);">No marks found for this competition.</p>`;
+            modalBody.innerHTML = '<p style="text-align: center; color: var(--text-muted);">No marks found for this competition.</p>';
             saveBtn.style.display = 'none';
+            if (subEl) subEl.textContent = `Max Mark: ${currentEditMaxMark} • 0 Mark Entries`;
             return;
+        }
+
+        judgements.sort((a, b) => {
+            const na = (a.participants?.name || '').toLowerCase();
+            const nb = (b.participants?.name || '').toLowerCase();
+            if (na !== nb) return na.localeCompare(nb);
+            return (a.users?.username || '').localeCompare(b.users?.username || '');
+        });
+
+        if (subEl) {
+            subEl.textContent = `${comp?.categories?.name || 'Uncategorized'} • Max Mark: ${currentEditMaxMark} • ${judgements.length} Mark Entries`;
         }
 
         saveBtn.style.display = 'block';
@@ -838,29 +1129,42 @@ async function openEditPointsModal(compId) {
 
         judgements.forEach(j => {
             let participantName = j.participants?.name || 'Unknown Participant';
-            const judgeName = j.users?.username ? `(Judge: ${j.users.username})` : '';
-            
-            // --- APPEND "& PARTY" FOR EDIT MODAL ---
             if (comp && comp.is_group && !participantName.endsWith('& PARTY')) {
                 participantName += ' & PARTY';
             }
-
+            const uniqueId = j.participants?.unique_id || '';
+            const teamName = j.participants?.teams?.name || 'Independent';
+            const judgeName = j.users?.username || 'Judge';
             const rowFestId = j.fest_id || comp?.fest_id || (window.festosAuth ? window.festosAuth.getCurrentFestId() : '') || '';
+            const valNum = Number(j.awarded_mark || 0);
+            const pct = currentEditMaxMark > 0 ? ((valNum / currentEditMaxMark) * 100).toFixed(1) : '0.0';
+            const searchStr = (participantName + ' ' + uniqueId + ' ' + teamName + ' ' + judgeName).toLowerCase();
 
             modalBody.innerHTML += `
-                <div class="edit-point-item">
-                    <label>${participantName} <span style="font-size: 0.75rem; color: var(--text-muted);">${judgeName}</span></label>
-                    <input type="number" class="edit-point-input" data-judgement-id="${j.id}" data-fest-id="${rowFestId}" value="${j.awarded_mark || 0}" step="0.1" min="0">
+                <div class="edit-point-item" data-search="${escapeMgrHtml(searchStr)}" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; padding:0.75rem 0.9rem; border:1px solid var(--border); border-radius:10px; background:var(--bg-main); margin-bottom:0.5rem; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:190px;">
+                        <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                            <strong style="color:var(--text-main); font-size:0.92rem;">${escapeMgrHtml(participantName)}</strong>
+                            ${uniqueId ? `<span style="font-family:monospace; font-size:0.72rem; font-weight:700; color:var(--text-muted); background:white; border:1px solid var(--border); padding:1px 5px; border-radius:4px;">${escapeMgrHtml(uniqueId)}</span>` : ''}
+                            <span class="badge" style="background:#ECFEFF; color:#0E7490; border:1px solid #A5F3FC; font-size:0.68rem; font-weight:700;">${escapeMgrHtml(teamName)}</span>
+                        </div>
+                        <div style="font-size:0.76rem; color:var(--text-muted); margin-top:3px; font-weight:600;">
+                            <i class="ph ph-gavel" style="margin-right:3px;"></i> Judge: ${escapeMgrHtml(judgeName)}
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <span class="edit-mark-live-pct" style="font-size:0.78rem; font-weight:800; min-width:48px; text-align:right; color:${Number(pct) >= 50 ? 'var(--success)' : 'var(--text-muted)'};">${pct}%</span>
+                        <input type="number" class="edit-point-input" data-judgement-id="${j.id}" data-fest-id="${rowFestId}" value="${j.awarded_mark || 0}" step="0.1" min="0" oninput="updateEditMarkLiveMeta(this)" style="width:92px; text-align:center; font-weight:800;">
+                    </div>
                 </div>
             `;
         });
 
-        // Attach save event listener cleanly
         saveBtn.onclick = () => saveEditedPoints();
 
     } catch (err) {
-        console.error("Error loading marks for edit:", err);
-        modalBody.innerHTML = `<p style="color: var(--danger); text-align: center;">Failed to load data.</p>`;
+        console.error('Error loading marks for edit:', err);
+        modalBody.innerHTML = '<p style="color: var(--danger); text-align: center;">Failed to load data.</p>';
     }
 }
 
@@ -868,7 +1172,6 @@ function closeEditModal() {
     document.getElementById('edit-points-modal').classList.remove('active');
     currentEditingCompId = null;
 }
-
 // --- NEW REVOKE FUNCTION ---
 async function revokeJudge(compId, judgeId, btnElement) {
     openConfirmModal("Revoke Judge?", "Are you sure you want to revoke this judge's assignment?", async () => {
@@ -1063,34 +1366,51 @@ async function saveEditedPoints() {
 }
 
 // Update your loadPublishableComps function to save to the global array:
+function populateManagerCategoryFilter(selectId, comps) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const prev = sel.value || '';
+    const cats = new Set();
+    (comps || []).forEach(c => { if (c.categories?.name) cats.add(c.categories.name); });
+    sel.innerHTML = '<option value="">All Categories</option>' +
+        Array.from(cats).sort().map(name => `<option value="${escapeMgrHtml(name)}">${escapeMgrHtml(name)}</option>`).join('');
+    if (Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+}
+
 async function loadPublishableComps() {
     const grid = document.getElementById('publish-grid');
-    grid.innerHTML = `<div style="text-align:center; padding:3rem; grid-column: 1/-1;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite;"></i></div>`;
+    grid.innerHTML = '<div style="text-align:center; padding:3rem; grid-column: 1/-1;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite;"></i></div>';
 
-    let compsQuery = window.db.from('competitions').select('*, categories(name)').eq('status', 'judgement_complete');
+    let compsQuery = window.db.from('competitions').select('*, categories(name, is_general), stages(name)').eq('status', 'judgement_complete');
     if (window.festosApplyFilter) compsQuery = window.festosApplyFilter(compsQuery);
     const { data: comps } = await compsQuery.order('name');
     allPendingComps = comps || [];
-    
-    // Update the live count badge
+
+    populateManagerCategoryFilter('filterPendingCategory', allPendingComps);
+
     let countQuery = window.db.from('competitions').select('*', { count: 'exact', head: true }).eq('status', 'published');
     if (window.festosApplyFilter) countQuery = window.festosApplyFilter(countQuery);
     const { count } = await countQuery;
     const countBadge = document.getElementById('live-published-count');
-    if(countBadge) countBadge.innerText = `${count || 0} Published`;
+    if (countBadge) countBadge.innerText = `${count || 0} Published`;
 
     filterPendingPublish();
 }
 
 function filterPendingPublish() {
-    const search = document.getElementById('searchPending').value.toLowerCase();
+    const search = (document.getElementById('searchPending')?.value || '').toLowerCase();
+    const catFilter = document.getElementById('filterPendingCategory')?.value || '';
     const grid = document.getElementById('publish-grid');
     grid.innerHTML = '';
 
-    const filtered = allPendingComps.filter(c => c.name.toLowerCase().includes(search) || (c.categories?.name || '').toLowerCase().includes(search));
+    const filtered = allPendingComps.filter(c => {
+        if (catFilter && (c.categories?.name || '') !== catFilter) return false;
+        if (search && !c.name.toLowerCase().includes(search) && !(c.categories?.name || '').toLowerCase().includes(search) && !(c.stages?.name || '').toLowerCase().includes(search)) return false;
+        return true;
+    });
 
     if (filtered.length === 0) {
-        grid.innerHTML = `<div style="text-align:center; padding:3rem; grid-column: 1/-1;"><p>No pending publications found.</p></div>`;
+        grid.innerHTML = '<div style="text-align:center; padding:3rem; grid-column: 1/-1;"><p>No pending publications found.</p></div>';
         return;
     }
 
@@ -1098,12 +1418,13 @@ function filterPendingPublish() {
         grid.innerHTML += `
             <div class="card" style="border: 1px solid var(--success);">
                 <div class="card-header">
-                    <div class="card-title">${comp.name}</div>
+                    <div class="card-title">${escapeMgrHtml(comp.name)}</div>
                     <span class="badge badge-ready">Ready</span>
                 </div>
                 <div class="card-meta-chips" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
-                    <span class="card-meta-chip" style="color: var(--primary); background: var(--primary-light);"><i class="ph ph-folders"></i> ${comp.categories?.name || 'Uncategorized'}</span>
-                    ${comp.stages?.name ? `<span class="card-meta-chip" style="color: #7C3AED; background: #F5F3FF;"><i class="ph ph-microphone-stage"></i> ${comp.stages.name}</span>` : ''}
+                    <span class="card-meta-chip" style="color: var(--primary); background: var(--primary-light);"><i class="ph ph-folders"></i> ${escapeMgrHtml(comp.categories?.name || 'Uncategorized')}</span>
+                    ${comp.stages?.name ? `<span class="card-meta-chip" style="color: #7C3AED; background: #F5F3FF;"><i class="ph ph-microphone-stage"></i> ${escapeMgrHtml(comp.stages.name)}</span>` : ''}
+                    <span class="card-meta-chip" style="color: #475569; background: #F1F5F9;">${comp.is_group ? 'Group' : 'Solo'} &bull; Max ${comp.max_mark || 100}</span>
                 </div>
                 <div class="card-publish-actions" style="display: flex; flex-direction: column; gap: 0.5rem; width: 100%;">
                     <div class="publish-card-secondary-actions" style="display: flex; gap: 0.4rem; width: 100%;">
@@ -1118,27 +1439,36 @@ function filterPendingPublish() {
     });
 }
 
-// Update loadPublishedResults similarly:
 async function loadPublishedResults() {
     const grid = document.getElementById('published-grid');
-    grid.innerHTML = `<div style="text-align:center; padding:3rem; grid-column: 1/-1;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite;"></i><p>Loading live results...</p></div>`;
+    grid.innerHTML = '<div style="text-align:center; padding:3rem; grid-column: 1/-1;"><i class="ph ph-spinner-gap" style="font-size:2rem; animation: spin 1s linear infinite;"></i><p>Loading live results...</p></div>';
 
-    let compsQuery = window.db.from('competitions').select('*, categories(name)').eq('status', 'published');
+    let compsQuery = window.db.from('competitions').select('*, categories(name, is_general), stages(name)').eq('status', 'published');
     if (window.festosApplyFilter) compsQuery = window.festosApplyFilter(compsQuery);
     const { data: comps } = await compsQuery.order('name');
     allPublishedComps = comps || [];
+    populateManagerCategoryFilter('filterPublishedCategory', allPublishedComps);
+
+    const badge = document.getElementById('published-results-badge');
+    if (badge) badge.innerText = `${allPublishedComps.length} Live`;
+
     filterPublished();
 }
 
 function filterPublished() {
-    const search = document.getElementById('searchPublished').value.toLowerCase();
+    const search = (document.getElementById('searchPublished')?.value || '').toLowerCase();
+    const catFilter = document.getElementById('filterPublishedCategory')?.value || '';
     const grid = document.getElementById('published-grid');
     grid.innerHTML = '';
 
-    const filtered = allPublishedComps.filter(c => c.name.toLowerCase().includes(search) || (c.categories?.name || '').toLowerCase().includes(search));
+    const filtered = allPublishedComps.filter(c => {
+        if (catFilter && (c.categories?.name || '') !== catFilter) return false;
+        if (search && !c.name.toLowerCase().includes(search) && !(c.categories?.name || '').toLowerCase().includes(search) && !(c.stages?.name || '').toLowerCase().includes(search)) return false;
+        return true;
+    });
 
     if (filtered.length === 0) {
-        grid.innerHTML = `<div style="text-align:center; padding:3rem; grid-column: 1/-1; color: var(--text-muted);"><i class="ph ph-globe" style="font-size:2rem; margin-bottom:1rem;"></i><p>No results found.</p></div>`;
+        grid.innerHTML = '<div style="text-align:center; padding:3rem; grid-column: 1/-1; color: var(--text-muted);"><i class="ph ph-globe" style="font-size:2rem; margin-bottom:1rem;"></i><p>No results found.</p></div>';
         return;
     }
 
@@ -1146,12 +1476,16 @@ function filterPublished() {
         grid.innerHTML += `
             <div class="card" style="border: 1px solid var(--primary);">
                 <div class="card-header">
-                    <div class="card-title">${comp.name}</div>
+                    <div class="card-title">${escapeMgrHtml(comp.name)}</div>
                     <span class="badge" style="background: var(--primary-light); color: var(--primary);">Live</span>
                 </div>
-                <div class="card-meta" style="margin-bottom: 1.5rem;"><i class="ph ph-folders"></i> ${comp.categories?.name || 'Uncategorized'}</div>
+                <div class="card-meta-chips" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                    <span class="card-meta-chip" style="color: var(--primary); background: var(--primary-light);"><i class="ph ph-folders"></i> ${escapeMgrHtml(comp.categories?.name || 'Uncategorized')}</span>
+                    ${comp.stages?.name ? `<span class="card-meta-chip" style="color: #7C3AED; background: #F5F3FF;"><i class="ph ph-microphone-stage"></i> ${escapeMgrHtml(comp.stages.name)}</span>` : ''}
+                    <span class="card-meta-chip" style="color: #475569; background: #F1F5F9;">${comp.is_group ? 'Group' : 'Solo'} &bull; Max ${comp.max_mark || 100}</span>
+                </div>
                 <div style="display: flex; gap: 0.75rem; width: 100%; flex-wrap: wrap; margin-top: auto;">
-                    <button class="btn btn-outline" style="flex: 1; min-width: 100px;" onclick="previewConvertedPoints('${comp.id}', ${comp.max_mark || 100}, ${comp.categories?.is_general || false})"><i class="ph ph-eye"></i> View</button>
+                    <button class="btn btn-outline" style="flex: 1; min-width: 100px;" onclick="previewConvertedPoints('${comp.id}', ${comp.max_mark || 100}, ${comp.categories?.is_general || false})"><i class="ph ph-eye"></i> Preview</button>
                     <button class="btn btn-outline" style="flex: 1; min-width: 100px; color: var(--primary); border-color: var(--primary);" onclick="openEditPointsModal('${comp.id}')"><i class="ph ph-pencil-simple"></i> Edit</button>
                     <button class="btn btn-outline" style="flex: 1; min-width: 100px; color: var(--danger); border-color: var(--danger);" onclick="revertPublishedResult('${comp.id}', this)"><i class="ph ph-arrow-u-up-left"></i> Revert</button>
                 </div>
@@ -1159,7 +1493,6 @@ function filterPublished() {
         `;
     });
 }
-
 document.addEventListener("DOMContentLoaded", () => {
     // Other init functions...
     fetchAndApplyBranding();
