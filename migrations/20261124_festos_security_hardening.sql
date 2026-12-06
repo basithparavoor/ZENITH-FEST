@@ -71,12 +71,18 @@ DROP POLICY IF EXISTS "Tenant_Isolation_Users_Select" ON public.users;
 DROP POLICY IF EXISTS "Tenant_Isolation_Users_Mutate" ON public.users;
 DROP POLICY IF EXISTS "Public Full Access Users" ON public.users;
 
--- Read policy: Only Super Admin or authorized tenant admin can read users belonging to their festival
+-- Read policy: Only Super Admin or authorized tenant admin can read users belonging to their festival (plus legacy non-superadmin rows)
 CREATE POLICY "Tenant_Isolation_Users_Select" ON public.users
     FOR SELECT TO anon, authenticated
     USING (
         public.is_super_admin()
-        OR (public.current_fest_id() IS NOT NULL AND fest_id = public.current_fest_id())
+        OR (
+            public.current_fest_id() IS NOT NULL
+            AND (
+                fest_id = public.current_fest_id()
+                OR (fest_id IS NULL AND role <> 'super_admin')
+            )
+        )
     );
 
 -- Mutate policy: Only Super Admin or festival admin can manage users
@@ -84,11 +90,21 @@ CREATE POLICY "Tenant_Isolation_Users_Mutate" ON public.users
     FOR ALL TO anon, authenticated
     USING (
         public.is_super_admin()
-        OR (public.current_fest_id() IS NOT NULL AND fest_id = public.current_fest_id())
+        OR (
+            public.current_fest_id() IS NOT NULL
+            AND (
+                fest_id = public.current_fest_id()
+                OR (fest_id IS NULL AND role <> 'super_admin')
+            )
+        )
     )
     WITH CHECK (
         public.is_super_admin()
-        OR (public.current_fest_id() IS NOT NULL AND fest_id = public.current_fest_id())
+        OR (
+            public.current_fest_id() IS NOT NULL
+            AND fest_id = public.current_fest_id()
+            AND role <> 'super_admin'
+        )
     );
 
 

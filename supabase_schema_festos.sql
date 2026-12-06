@@ -277,6 +277,15 @@ CREATE POLICY "Tenant_Isolation_AuditLogs_Select" ON public.audit_logs FOR SELEC
 CREATE POLICY "Tenant_Isolation_AuditLogs_Insert" ON public.audit_logs FOR INSERT WITH CHECK (NULLIF(TRIM(action), '') IS NOT NULL AND NULLIF(TRIM(category), '') IS NOT NULL AND (public.is_super_admin() OR public.current_fest_id() IS NOT NULL OR fest_id IS NULL));
 CREATE POLICY "Tenant_Isolation_AuditLogs_Admin" ON public.audit_logs FOR DELETE USING (public.is_super_admin());
 
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow All Access Users" ON public.users;
+DROP POLICY IF EXISTS "Public Full Access Users" ON public.users;
+DROP POLICY IF EXISTS "Public Read Users Safe" ON public.users;
+DROP POLICY IF EXISTS "Tenant_Isolation_Users_Select" ON public.users;
+DROP POLICY IF EXISTS "Tenant_Isolation_Users_Mutate" ON public.users;
+CREATE POLICY "Tenant_Isolation_Users_Select" ON public.users FOR SELECT TO anon, authenticated USING (public.is_super_admin() OR (public.current_fest_id() IS NOT NULL AND (fest_id = public.current_fest_id() OR (fest_id IS NULL AND role <> 'super_admin'))));
+CREATE POLICY "Tenant_Isolation_Users_Mutate" ON public.users FOR ALL TO anon, authenticated USING (public.is_super_admin() OR (public.current_fest_id() IS NOT NULL AND (fest_id = public.current_fest_id() OR (fest_id IS NULL AND role <> 'super_admin')))) WITH CHECK (public.is_super_admin() OR (public.current_fest_id() IS NOT NULL AND fest_id = public.current_fest_id() AND role <> 'super_admin'));
+
 -- 10. Enable Realtime Publications (Safely adds tables without throwing if already present)
 DO $$
 BEGIN

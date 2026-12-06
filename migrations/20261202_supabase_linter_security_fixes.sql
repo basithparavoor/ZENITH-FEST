@@ -436,8 +436,47 @@ END $$;
 -- SECTION 3: ELIMINATE OVERLY PERMISSIVE (ALWAYS TRUE) RLS POLICIES
 -- =========================================================================
 
--- 3.1 public.users (Remove leftover "Allow All Access Users" bypassing Tenant_Isolation_Users_*)
+-- 3.1 public.users (Remove "Allow All Access Users" and enforce scoped tenant isolation for Admin, Manager & SuperAdmin)
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow All Access Users" ON public.users;
+DROP POLICY IF EXISTS "Public Full Access Users" ON public.users;
+DROP POLICY IF EXISTS "Public Read Users Safe" ON public.users;
+DROP POLICY IF EXISTS "Tenant_Isolation_Users_Select" ON public.users;
+DROP POLICY IF EXISTS "Tenant_Isolation_Users_Mutate" ON public.users;
+
+CREATE POLICY "Tenant_Isolation_Users_Select" ON public.users
+    FOR SELECT TO anon, authenticated
+    USING (
+        public.is_super_admin()
+        OR (
+            public.current_fest_id() IS NOT NULL
+            AND (
+                fest_id = public.current_fest_id()
+                OR (fest_id IS NULL AND role <> 'super_admin')
+            )
+        )
+    );
+
+CREATE POLICY "Tenant_Isolation_Users_Mutate" ON public.users
+    FOR ALL TO anon, authenticated
+    USING (
+        public.is_super_admin()
+        OR (
+            public.current_fest_id() IS NOT NULL
+            AND (
+                fest_id = public.current_fest_id()
+                OR (fest_id IS NULL AND role <> 'super_admin')
+            )
+        )
+    )
+    WITH CHECK (
+        public.is_super_admin()
+        OR (
+            public.current_fest_id() IS NOT NULL
+            AND fest_id = public.current_fest_id()
+            AND role <> 'super_admin'
+        )
+    );
 
 -- 3.2 public.audit_logs
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
