@@ -1860,7 +1860,45 @@
             </div>
 
             <div id="view-results" class="tab-content view-section hidden">
-                <div class="filter-bar" style="margin-bottom: 1.25rem; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0; background: transparent; border: none; box-shadow: none; flex-wrap: wrap; width: 100%; box-sizing: border-box;">
+                <!-- Results Sub-View Switcher + Milestone Quick Action -->
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+                    <div style="display: inline-flex; background: var(--bg-surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 4px; gap: 4px; box-shadow: var(--shadow-sm);">
+                        <button type="button" id="btn-results-mode-comps" onclick="switchResultsSubView('comps')" style="padding: 0.5rem 1rem; border-radius: 7px; border: none; background: #4F46E5; color: #FFFFFF; font-weight: 700; font-size: 0.84rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem;">
+                            <i class="fa-solid fa-trophy"></i> Competition Results
+                        </button>
+                        <button type="button" id="btn-results-mode-teams" onclick="switchResultsSubView('teams')" style="padding: 0.5rem 1rem; border-radius: 7px; border: none; background: transparent; color: #4F46E5; font-weight: 700; font-size: 0.84rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem;">
+                            <i class="fa-solid fa-ranking-star"></i> Team Point Status <span id="results-team-badge-count" style="background: #EEF2FF; color: #4338CA; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; border: 1px solid #C7D2FE;">After 0</span>
+                        </button>
+                    </div>
+                    <div id="results-quick-milestone-actions" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                        <select id="results-team-milestone-select" onchange="onResultsMilestoneChange()" title="Select Results Poster Interval Milestone" style="padding: 0.5rem 0.85rem; border-radius: 8px; border: 1.5px solid #C7D2FE; background: #EEF2FF; color: #3730A3; font-size: 0.82rem; font-weight: 800; cursor: pointer;">
+                            <option value="all">Latest Total Standings</option>
+                        </select>
+                        <button type="button" id="btn-announce-milestone-quick" onclick="announceTeamStandings(event)" style="padding: 0.52rem 0.95rem; border-radius: 8px; border: none; background: linear-gradient(135deg, #4F46E5 0%, #6366F1 100%); color: white; font-size: 0.82rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; box-shadow: 0 3px 10px rgba(79,70,229,0.22);">
+                            <i class="fa-solid fa-bullhorn"></i> <span id="btn-announce-milestone-label">Announce Team Status</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Poster Interval Milestone Alert Banner (Auto-shown when Admin Poster Interval is reached) -->
+                <div id="results-interval-milestone-banner" style="display: none; background: linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 100%); border: 1.5px solid #A5B4FC; border-radius: 12px; padding: 0.85rem 1.15rem; margin-bottom: 1rem; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                        <div style="width: 38px; height: 38px; border-radius: 10px; background: #4F46E5; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; flex-shrink: 0;">
+                            <i class="fa-solid fa-flag-checkered"></i>
+                        </div>
+                        <div>
+                            <div id="results-milestone-banner-title" style="font-weight: 800; color: #312E81; font-size: 0.92rem;">Team Points Milestone Reached</div>
+                            <div id="results-milestone-banner-sub" style="font-size: 0.78rem; color: #4338CA; font-weight: 600;">Ready to announce team standings.</div>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                        <button type="button" class="btn-pdf-small" onclick="openTeamStandingsAtMilestone()" style="background: white; color: #4F46E5; border-color: #A5B4FC; padding: 0.45rem 0.85rem; font-weight: 700;"><i class="fa-solid fa-eye"></i> View Standings</button>
+                        <button type="button" id="btn-banner-announce-milestone" onclick="announceLatestIntervalMilestone(event)" style="padding: 0.48rem 0.95rem; border-radius: 8px; border: none; background: #4F46E5; color: white; font-weight: 800; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem;"><i class="fa-solid fa-bullhorn"></i> Announce Now</button>
+                        <button type="button" onclick="markMilestoneAnnounced()" title="Dismiss until next interval" style="padding: 0.45rem 0.65rem; border-radius: 8px; border: 1px solid #C7D2FE; background: white; color: #4338CA; font-size: 0.75rem; font-weight: 700; cursor: pointer;"><i class="fa-solid fa-check"></i> Done</button>
+                    </div>
+                </div>
+
+                <div id="results-comps-toolbar" class="filter-bar" style="margin-bottom: 1.25rem; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0; background: transparent; border: none; box-shadow: none; flex-wrap: wrap; width: 100%; box-sizing: border-box;">
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
                         <select id="filter-results-sort" onchange="applyFilters()" style="padding: 0.5rem 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-main); font-size: 0.82rem; font-weight: 700; cursor: pointer;">
                             <option value="publish_asc">Order of Publishing (#1 to Latest)</option>
@@ -1869,15 +1907,16 @@
                         </select>
                     </div>
                     <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-                    <button class="btn-pdf-small" onclick="downloadAllResultsCSV()" style="color: var(--success); border-color: rgba(16, 185, 129, 0.3);">
-                        <i class="fa-solid fa-file-csv"></i> Download CSV
-                    </button>
-                    <button class="btn-pdf-small" onclick="downloadAllResultsPDF()" style="color: var(--primary); border-color: rgba(59, 130, 246, 0.3);">
-                        <i class="fa-solid fa-file-pdf"></i> Download Bulk Results
-                    </button>
+                        <button class="btn-pdf-small" onclick="downloadAllResultsCSV()" style="color: var(--success); border-color: rgba(16, 185, 129, 0.3);">
+                            <i class="fa-solid fa-file-csv"></i> Download CSV
+                        </button>
+                        <button class="btn-pdf-small" onclick="downloadAllResultsPDF()" style="color: var(--primary); border-color: rgba(59, 130, 246, 0.3);">
+                            <i class="fa-solid fa-file-pdf"></i> Download Bulk Results
+                        </button>
                     </div>
                 </div>
                 <div id="results-container" class="grid-layout"></div>
+                <div id="results-team-standings-container" style="display: none;"></div>
             </div>
             
             <!-- Awards View -->
@@ -2551,6 +2590,10 @@ function calculateResults(judgements, savedAwards) {
 
 async function fetchData() {
             try {
+                try {
+                    const freshPt = window.festosGetSetting ? await window.festosGetSetting('point_system') : null;
+                    if (freshPt && typeof freshPt === 'object') systemSettings = { ...systemSettings, ...freshPt };
+                } catch (e) {}
                 let activeQuery = supabaseClient.from('competitions')
                     .select(`*, categories(id, name, is_general), stages(id, name, stage_no), participant_competitions ( is_present, code_letter, is_leader, participants ( name, unique_id, teams(name) ) )`)
                     .in('status', ['pending', 'registration', 'ongoing']);
@@ -2866,6 +2909,7 @@ if (allCompIds.length > 0) {
                 return sortMode === 'publish_desc' ? ob - oa : oa - ob;
             });
 
+            if (typeof syncResultsMilestoneControls === 'function') syncResultsMilestoneControls();
             if (visibleData.length === 0) {
                 container.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; color:var(--text-muted); padding: 3rem; background: var(--bg-surface); border-radius: var(--radius-xl); border: 1px dashed var(--border); font-weight: 500;"><i class="fa-solid fa-clipboard-check" style="font-size: 3rem; color: #D1D5DB; margin-bottom: 1rem; display: block;"></i>No new results pending announcement.</div>';
                 return;
@@ -2873,10 +2917,7 @@ if (allCompIds.length > 0) {
             
             // Update Team Standings Badge
             const declaredCount = (publishedComps || []).length;
-            const badgeCountEl = document.getElementById('results-team-badge-count');
-            if (badgeCountEl) {
-                badgeCountEl.innerText = `After ${declaredCount}`;
-            }
+            if (typeof syncResultsMilestoneControls === 'function') syncResultsMilestoneControls();
             if (typeof currentResultsSubView !== 'undefined' && currentResultsSubView === 'teams') {
                 if (typeof renderTeamStandings === 'function') renderTeamStandings();
             }
@@ -2961,7 +3002,131 @@ if (allCompIds.length > 0) {
 
         
         // --- TEAM RESULTS & CHAMPIONSHIP STANDINGS ENGINE ---
-        function calculateTeamStandings() {
+        let selectedTeamMilestoneValue = 'auto';
+
+        function getPosterIntervalValue() {
+            const raw = parseInt(systemSettings?.poster_interval, 10);
+            return (!isNaN(raw) && raw > 0) ? raw : 10;
+        }
+
+        function getAnnouncedMilestonesKey() {
+            const fid = (typeof festosAuth !== 'undefined' && festosAuth.getCurrentFestId) ? (festosAuth.getCurrentFestId() || 'default') : 'default';
+            return 'festos_announced_team_milestones_' + fid;
+        }
+
+        function getAnnouncedMilestonesList() {
+            try { return JSON.parse(localStorage.getItem(getAnnouncedMilestonesKey()) || '[]'); } catch (e) { return []; }
+        }
+
+        function getActiveMilestoneLimit() {
+            const declaredCount = (publishedComps || []).length;
+            const interval = getPosterIntervalValue();
+            const lastMilestone = Math.floor(declaredCount / interval) * interval;
+            const sel = document.getElementById('results-team-milestone-select');
+            const val = sel && sel.value ? sel.value : selectedTeamMilestoneValue;
+
+            if (val === 'auto') {
+                return lastMilestone >= interval ? lastMilestone : declaredCount;
+            }
+            if (val === 'all') return declaredCount;
+            const parsed = parseInt(val, 10);
+            return (!isNaN(parsed) && parsed > 0) ? Math.min(parsed, declaredCount) : declaredCount;
+        }
+
+        function syncResultsMilestoneControls() {
+            const declaredCount = (publishedComps || []).length;
+            const interval = getPosterIntervalValue();
+            const lastMilestone = Math.floor(declaredCount / interval) * interval;
+
+            const sel = document.getElementById('results-team-milestone-select');
+            if (sel) {
+                const prev = selectedTeamMilestoneValue === 'auto'
+                    ? (lastMilestone >= interval ? String(lastMilestone) : 'all')
+                    : (sel.value || 'all');
+
+                let opts = '';
+                for (let m = interval; m <= declaredCount; m += interval) {
+                    opts += `<option value="${m}">After ${m} Events (Poster Interval)</option>`;
+                }
+                opts += `<option value="all">All Published (After ${declaredCount} Events)</option>`;
+                sel.innerHTML = opts;
+
+                if (Array.from(sel.options).some(o => o.value === prev)) {
+                    sel.value = prev;
+                } else if (lastMilestone >= interval) {
+                    sel.value = String(lastMilestone);
+                } else {
+                    sel.value = 'all';
+                }
+                selectedTeamMilestoneValue = sel.value;
+            }
+
+            const effectiveCount = getActiveMilestoneLimit();
+            const badgeCountEl = document.getElementById('results-team-badge-count');
+            if (badgeCountEl) badgeCountEl.innerText = `After ${effectiveCount}`;
+
+            const quickBtnLbl = document.getElementById('btn-announce-milestone-label');
+            if (quickBtnLbl) quickBtnLbl.innerText = `Announce After ${effectiveCount}`;
+
+            const bannerEl = document.getElementById('results-interval-milestone-banner');
+            if (bannerEl) {
+                const doneList = getAnnouncedMilestonesList();
+                if (lastMilestone >= interval && !doneList.includes(lastMilestone)) {
+                    bannerEl.style.display = 'flex';
+                    const bTitle = document.getElementById('results-milestone-banner-title');
+                    const bSub = document.getElementById('results-milestone-banner-sub');
+                    const bBtn = document.getElementById('btn-banner-announce-milestone');
+                    if (bTitle) bTitle.innerText = `Team Point Milestone Reached: After ${lastMilestone} Competitions`;
+                    if (bSub) bSub.innerText = `Admin Results Poster Interval is every ${interval} events (${declaredCount} published so far).`;
+                    if (bBtn) bBtn.innerHTML = `<i class="fa-solid fa-bullhorn"></i> Announce After ${lastMilestone}`;
+                } else {
+                    bannerEl.style.display = 'none';
+                }
+            }
+        }
+
+        function onResultsMilestoneChange() {
+            const sel = document.getElementById('results-team-milestone-select');
+            if (sel) selectedTeamMilestoneValue = sel.value;
+            syncResultsMilestoneControls();
+            if (currentResultsSubView === 'teams') renderTeamStandings();
+        }
+
+        function openTeamStandingsAtMilestone(targetCount = null) {
+            const declaredCount = (publishedComps || []).length;
+            const interval = getPosterIntervalValue();
+            const lastMilestone = Math.floor(declaredCount / interval) * interval;
+            const target = targetCount || (lastMilestone >= interval ? lastMilestone : 'all');
+            const sel = document.getElementById('results-team-milestone-select');
+            if (sel) {
+                sel.value = String(target);
+                selectedTeamMilestoneValue = sel.value;
+            }
+            switchResultsSubView('teams');
+        }
+
+        function markMilestoneAnnounced(targetCount = null) {
+            const declaredCount = (publishedComps || []).length;
+            const interval = getPosterIntervalValue();
+            const lastMilestone = targetCount || (Math.floor(declaredCount / interval) * interval);
+            if (lastMilestone < interval) return;
+            const done = getAnnouncedMilestonesList();
+            if (!done.includes(lastMilestone)) {
+                done.push(lastMilestone);
+                try { localStorage.setItem(getAnnouncedMilestonesKey(), JSON.stringify(done)); } catch (e) {}
+            }
+            syncResultsMilestoneControls();
+        }
+
+        function announceLatestIntervalMilestone(event) {
+            const declaredCount = (publishedComps || []).length;
+            const interval = getPosterIntervalValue();
+            const lastMilestone = Math.floor(declaredCount / interval) * interval;
+            announceTeamStandings(event, lastMilestone >= interval ? lastMilestone : declaredCount);
+            if (lastMilestone >= interval) markMilestoneAnnounced(lastMilestone);
+        }
+
+        function calculateTeamStandings(limitCount = null) {
             const scores = {};
             (allTeams || []).forEach(t => {
                 scores[t.id] = {
@@ -2978,9 +3143,13 @@ if (allCompIds.length > 0) {
                 };
             });
 
-            // Accumulate points from all published competitions
-            const publishedList = (publishedComps || []);
-            publishedList.forEach(comp => {
+            // Accumulate points strictly in publishOrder up to limitCount when set
+            let targetComps = (publishedComps || []).slice().sort((a, b) => (a.publishOrder || 999999) - (b.publishOrder || 999999));
+            if (limitCount !== null && limitCount > 0 && limitCount < targetComps.length) {
+                targetComps = targetComps.slice(0, limitCount);
+            }
+
+            targetComps.forEach(comp => {
                 const list = computedResults[comp.id] || [];
                 list.forEach(r => {
                     const tId = r.participant?.team_id;
@@ -3008,12 +3177,14 @@ if (allCompIds.length > 0) {
             const compsBtn = document.getElementById('btn-results-mode-comps');
             const teamsBtn = document.getElementById('btn-results-mode-teams');
             const compsContainer = document.getElementById('results-container');
+            const compsToolbar = document.getElementById('results-comps-toolbar');
             const teamsContainer = document.getElementById('results-team-standings-container');
 
             if (mode === 'teams') {
                 if (compsBtn) { compsBtn.style.background = 'transparent'; compsBtn.style.color = '#4F46E5'; }
                 if (teamsBtn) { teamsBtn.style.background = '#4F46E5'; teamsBtn.style.color = '#FFFFFF'; }
                 if (compsContainer) compsContainer.style.display = 'none';
+                if (compsToolbar) compsToolbar.style.display = 'none';
                 if (teamsContainer) {
                     teamsContainer.style.display = 'block';
                     renderTeamStandings();
@@ -3022,6 +3193,7 @@ if (allCompIds.length > 0) {
                 if (compsBtn) { compsBtn.style.background = '#4F46E5'; compsBtn.style.color = '#FFFFFF'; }
                 if (teamsBtn) { teamsBtn.style.background = 'transparent'; teamsBtn.style.color = '#4F46E5'; }
                 if (compsContainer) compsContainer.style.display = 'grid';
+                if (compsToolbar) compsToolbar.style.display = 'flex';
                 if (teamsContainer) teamsContainer.style.display = 'none';
             }
         }
@@ -3030,15 +3202,12 @@ if (allCompIds.length > 0) {
             const container = document.getElementById('results-team-standings-container');
             if (!container) return;
 
-            const sortedTeams = calculateTeamStandings();
+            syncResultsMilestoneControls();
+            const activeCount = getActiveMilestoneLimit();
+            const interval = getPosterIntervalValue();
             const declaredCount = (publishedComps || []).length;
             const totalCount = totalFestivalComps > 0 ? totalFestivalComps : (declaredCount || 0);
-
-            // Update mode toggle badge
-            const badgeCountEl = document.getElementById('results-team-badge-count');
-            if (badgeCountEl) {
-                badgeCountEl.innerText = `After ${declaredCount}`;
-            }
+            const sortedTeams = calculateTeamStandings(activeCount);
 
             if (sortedTeams.length === 0) {
                 container.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding: 3rem; background: var(--bg-surface); border-radius: var(--radius-xl); border: 1px dashed var(--border); font-weight: 500;">
@@ -3048,7 +3217,6 @@ if (allCompIds.length > 0) {
                 return;
             }
 
-            // Top 3 Podium
             const t1 = sortedTeams[0] || null;
             const t2 = sortedTeams[1] || null;
             const t3 = sortedTeams[2] || null;
@@ -3090,10 +3258,8 @@ if (allCompIds.length > 0) {
                 </div>
             ` : '';
 
-            // Table rows for all teams
             const tableRowsHtml = sortedTeams.map((team, idx) => {
                 const rank = idx + 1;
-                const isPodium = rank <= 3;
                 const rankBadgeClass = rank === 1 ? 'pos-1' : (rank === 2 ? 'pos-2' : (rank === 3 ? 'pos-3' : 'pos-0'));
                 return `
                 <tr style="border-bottom: 1px solid var(--border); transition: background 0.15s;">
@@ -3128,7 +3294,6 @@ if (allCompIds.length > 0) {
 
             container.innerHTML = `
                 <div style="background: var(--bg-surface); border: 1.5px solid var(--border); border-radius: 18px; padding: 1.5rem; box-shadow: var(--shadow-sm); width: 100%; box-sizing: border-box; overflow: hidden;">
-                    <!-- Leaderboard Header Card -->
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; border-bottom: 1.5px solid var(--border); padding-bottom: 1.25rem; margin-bottom: 1.5rem;">
                         <div>
                             <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
@@ -3136,24 +3301,25 @@ if (allCompIds.length > 0) {
                                     <i class="fa-solid fa-trophy" style="color: #EAB308;"></i> Championship Team Standings
                                 </h3>
                                 <span style="background: #EEF2FF; color: #4F46E5; font-weight: 800; font-size: 0.8rem; padding: 0.3rem 0.85rem; border-radius: 9999px; border: 1.5px solid #C7D2FE; display: inline-flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-flag-checkered"></i> After ${declaredCount}${totalCount > 0 ? ` of ${totalCount}` : ''} Competitions Declared
+                                    <i class="fa-solid fa-flag-checkered"></i> After ${activeCount}${totalCount > 0 ? ` of ${totalCount}` : ''} Competitions Declared
                                 </span>
                             </div>
                             <p style="color: #64748B; font-size: 0.84rem; margin: 0.35rem 0 0 0; font-weight: 500;">
-                                Official points tally and standings calculated across all ${declaredCount} published events.
+                                Poster Interval: Every <b>${interval}</b> events &bull; Showing standings across Results <b>#1 – #${activeCount}</b> (${declaredCount} total published).
                             </p>
                         </div>
-                        <div>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <button type="button" class="btn-announce-card" onclick="announceTeamStandings(event, null, true)" title="Load script into AI Voice Studio" style="padding: 0.55rem 0.95rem; font-size: 0.82rem; font-weight: 700; background: #EEF2FF; color: #4F46E5; border: 1.5px solid #C7D2FE;">
+                                <i class="fa-solid fa-sliders"></i> Load in Studio
+                            </button>
                             <button type="button" class="btn-announce-card" onclick="announceTeamStandings(event)" style="padding: 0.55rem 1.15rem; font-size: 0.85rem; font-weight: 800; background: linear-gradient(135deg, #4F46E5 0%, #6366F1 100%); color: #FFFFFF; border: none; box-shadow: 0 4px 12px rgba(79,70,229,0.25);">
-                                <i class="fa-solid fa-bullhorn"></i> Announce Standings Live
+                                <i class="fa-solid fa-bullhorn"></i> Announce After ${activeCount}
                             </button>
                         </div>
                     </div>
 
-                    <!-- Top Podium -->
                     ${podiumHtml}
 
-                    <!-- Full Table -->
                     <div style="border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; background: white;">
                         <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem;">
                             <thead>
@@ -3175,23 +3341,24 @@ if (allCompIds.length > 0) {
                 </div>`;
         }
 
-        async function announceTeamStandings(event) {
+        async function announceTeamStandings(event, overrideLimit = null, studioOnly = false) {
             if (event) {
                 event.stopPropagation();
                 event.preventDefault();
             }
-            await ensureAudioUnlocked();
-            const sortedTeams = calculateTeamStandings();
+            if (!studioOnly) await ensureAudioUnlocked();
+            const declaredCount = (publishedComps || []).length;
+            const activeCount = (overrideLimit !== null && overrideLimit > 0) ? Math.min(overrideLimit, declaredCount) : getActiveMilestoneLimit();
+            const sortedTeams = calculateTeamStandings(activeCount);
             if (sortedTeams.length === 0) {
                 alert("No published team standings available yet.");
                 return;
             }
-            const declaredCount = (publishedComps || []).length;
-            const festName = (typeof festosAuth !== 'undefined' && festosAuth.getCurrentFest) 
-                ? (festosAuth.getCurrentFest()?.name || 'FestOS Arena') 
+            const festName = (typeof festosAuth !== 'undefined' && festosAuth.getCurrentFest)
+                ? (festosAuth.getCurrentFest()?.name || 'FestOS Arena')
                 : 'FestOS Arena';
 
-            let script = `Attention please! ${festName} Official Championship Team Standings after ${declaredCount} competitions declared. `;
+            let script = `Attention please! ${festName} Official Championship Team Point Status after ${activeCount} competitions declared. `;
             if (sortedTeams[0]) {
                 script += `In First Place, leading the festival, is Team ${sortedTeams[0].name} with ${sortedTeams[0].score.toFixed(1).replace(/\.0$/, '')} points! `;
             }
@@ -3206,16 +3373,26 @@ if (allCompIds.length > 0) {
             }
             script += `Heartiest congratulations to all competing teams!`;
 
-            if (typeof showToast === 'function') {
-                const modelBadge = activeHumanModel ? ` [${activeHumanModel.name}]` : '';
-                showToast(`🎙️ Announcing Team Standings${modelBadge}`, "info");
-            }
-
-            // Sync studio editor
             const textarea = document.getElementById('tts-text-input');
             if (textarea) {
                 textarea.value = script;
                 if (typeof updateScriptCounters === 'function') updateScriptCounters();
+            }
+
+            if (studioOnly) {
+                switchTab('ai-announcer');
+                if (typeof showToast === 'function') showToast(`Loaded Team Standings (After ${activeCount}) in Voice Studio!`, 'success');
+                return;
+            }
+
+            if (typeof showToast === 'function') {
+                const modelBadge = activeHumanModel ? ` [${activeHumanModel.name}]` : '';
+                showToast(`🎙️ Announcing Team Status (After ${activeCount})${modelBadge}`, "info");
+            }
+
+            const interval = getPosterIntervalValue();
+            if (activeCount >= interval && activeCount % interval === 0) {
+                markMilestoneAnnounced(activeCount);
             }
 
             await triggerAIAnnouncement(script);
@@ -3227,25 +3404,24 @@ if (allCompIds.length > 0) {
                 event.preventDefault();
             }
             await ensureAudioUnlocked();
-            const sortedTeams = calculateTeamStandings();
+            const activeCount = getActiveMilestoneLimit();
+            const sortedTeams = calculateTeamStandings(activeCount);
             const team = sortedTeams.find(t => String(t.id) === String(teamId));
             if (!team) return;
             const rank = sortedTeams.findIndex(t => String(t.id) === String(teamId)) + 1;
-            const declaredCount = (publishedComps || []).length;
-            const festName = (typeof festosAuth !== 'undefined' && festosAuth.getCurrentFest) 
-                ? (festosAuth.getCurrentFest()?.name || 'FestOS Arena') 
+            const festName = (typeof festosAuth !== 'undefined' && festosAuth.getCurrentFest)
+                ? (festosAuth.getCurrentFest()?.name || 'FestOS Arena')
                 : 'FestOS Arena';
 
             const rankWords = { 1: 'First Place', 2: 'Second Place', 3: 'Third Place' };
             const rankStr = rankWords[rank] || `Position ${rank}`;
 
-            const script = `${festName} Team Update: Team ${team.name} is currently in ${rankStr} with ${team.score.toFixed(1).replace(/\.0$/, '')} points, after ${declaredCount} competitions declared. Congratulations!`;
+            const script = `${festName} Team Update: Team ${team.name} is currently in ${rankStr} with ${team.score.toFixed(1).replace(/\.0$/, '')} points, after ${activeCount} competitions declared. Congratulations!`;
 
             if (typeof showToast === 'function') {
-                showToast(`🎙️ Announcing #${rank} ${team.name}`, "info");
+                showToast(`🎙️ Announcing #${rank} ${team.name} (After ${activeCount})`, "info");
             }
 
-            // Sync studio editor
             const textarea = document.getElementById('tts-text-input');
             if (textarea) {
                 textarea.value = script;
