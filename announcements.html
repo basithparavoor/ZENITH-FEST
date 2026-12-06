@@ -1860,13 +1860,22 @@
             </div>
 
             <div id="view-results" class="tab-content view-section hidden">
-                <div class="filter-bar" style="margin-bottom: 1.25rem; justify-content: flex-end; gap: 0.75rem; padding: 0.5rem 0; background: transparent; border: none; box-shadow: none; flex-wrap: wrap; width: 100%; box-sizing: border-box;">
+                <div class="filter-bar" style="margin-bottom: 1.25rem; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0; background: transparent; border: none; box-shadow: none; flex-wrap: wrap; width: 100%; box-sizing: border-box;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <select id="filter-results-sort" onchange="applyFilters()" style="padding: 0.5rem 0.85rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-main); font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                            <option value="publish_asc">Order of Publishing (#1 to Latest)</option>
+                            <option value="publish_desc">Latest Published First</option>
+                            <option value="schedule">Schedule Time</option>
+                        </select>
+                    </div>
+                    <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
                     <button class="btn-pdf-small" onclick="downloadAllResultsCSV()" style="color: var(--success); border-color: rgba(16, 185, 129, 0.3);">
                         <i class="fa-solid fa-file-csv"></i> Download CSV
                     </button>
                     <button class="btn-pdf-small" onclick="downloadAllResultsPDF()" style="color: var(--primary); border-color: rgba(59, 130, 246, 0.3);">
                         <i class="fa-solid fa-file-pdf"></i> Download Bulk Results
                     </button>
+                    </div>
                 </div>
                 <div id="results-container" class="grid-layout"></div>
             </div>
@@ -2582,7 +2591,9 @@ async function fetchData() {
                 }
                 window.allFestivalCompetitions = [...(activeComps || []), ...(publishedComps || [])];
                 if (typeof populateTTSCompDropdown === 'function') populateTTSCompDropdown();
-                publishedComps = pubRes?.data || [];
+                publishedComps = assignPublishOrderNumbers(pubRes?.data || []);
+                window.allFestivalCompetitions = [...(activeComps || []), ...(publishedComps || [])];
+                if (typeof populateTTSCompDropdown === 'function') populateTTSCompDropdown();
                 
                 // 4. Fetch Judgements to determine Judges
 const allCompIds = [...(activeComps || []), ...publishedComps].map(c => c.id);
@@ -2816,16 +2827,43 @@ if (allCompIds.length > 0) {
             }).join('');
         }
 
+        function getCompPublishTimestamp(c) {
+            const raw = c?.published_at || c?.updated_at || c?.created_at || null;
+            if (!raw) return Infinity;
+            const ms = new Date(raw).getTime();
+            return isNaN(ms) ? Infinity : ms;
+        }
+
+        function assignPublishOrderNumbers(pubComps) {
+            const ordered = (pubComps || []).slice().sort((a, b) => {
+                const ta = getCompPublishTimestamp(a);
+                const tb = getCompPublishTimestamp(b);
+                if (ta !== tb) return ta - tb;
+                return String(a.id).localeCompare(String(b.id));
+            });
+            const orderMap = new Map();
+            ordered.forEach((c, idx) => orderMap.set(String(c.id), idx + 1));
+            (pubComps || []).forEach(c => {
+                c.publishOrder = orderMap.get(String(c.id)) || null;
+            });
+            return pubComps;
+        }
+
         function renderResults(data) {
             const container = document.getElementById('results-container'); 
             const announcedComps = JSON.parse(localStorage.getItem('announced_comps') || '[]');
             const visibleData = data.filter(comp => !announcedComps.includes(comp.id));
 
-            // Sort results chronologically too
+            const sortMode = document.getElementById('filter-results-sort')?.value || 'publish_asc';
             visibleData.sort((a, b) => {
-                const timeA = a.schedule && a.schedule.date && a.schedule.time ? new Date(`${a.schedule.date}T${a.schedule.time}`).getTime() : Infinity;
-                const timeB = b.schedule && b.schedule.date && b.schedule.time ? new Date(`${b.schedule.date}T${b.schedule.time}`).getTime() : Infinity;
-                return timeA - timeB;
+                if (sortMode === 'schedule') {
+                    const timeA = a.schedule && a.schedule.date && a.schedule.time ? new Date(`${a.schedule.date}T${a.schedule.time}`).getTime() : Infinity;
+                    const timeB = b.schedule && b.schedule.date && b.schedule.time ? new Date(`${b.schedule.date}T${b.schedule.time}`).getTime() : Infinity;
+                    return timeA - timeB;
+                }
+                const oa = a.publishOrder || 999999;
+                const ob = b.publishOrder || 999999;
+                return sortMode === 'publish_desc' ? ob - oa : oa - ob;
             });
 
             if (visibleData.length === 0) {
@@ -2896,7 +2934,10 @@ if (allCompIds.length > 0) {
                 <div class="card">
                     <div class="card-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.65rem;">
                         <div class="card-title" style="font-size: 1.15rem; font-weight: 800; color: #0F172A; line-height: 1.35; flex: 1; min-width: 0;">${comp.name}</div>
-                        <span class="badge badge-results" style="flex-shrink: 0; font-size: 0.72rem; font-weight: 800; padding: 0.25rem 0.6rem; border-radius: 6px;">PUBLISHED</span>
+                        <div style="display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0;">
+                            ${comp.publishOrder ? `<span class="badge" style="background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; font-weight: 800; font-size: 0.74rem; padding: 0.25rem 0.55rem; border-radius: 6px; white-space: nowrap;" title="Order of Publishing">RESULT #${comp.publishOrder}</span>` : ''}
+                            <span class="badge badge-results" style="flex-shrink: 0; font-size: 0.72rem; font-weight: 800; padding: 0.25rem 0.6rem; border-radius: 6px;">PUBLISHED</span>
+                        </div>
                     </div>
                     <div class="card-announcer-strip" style="display: flex; gap: 0.45rem; align-items: center; margin-bottom: 0.85rem; padding: 0.4rem 0.5rem; background: #F8FAFC; border: 1.5px solid #E2E8F0; border-radius: 10px;">
                         <button type="button" class="btn-announce-card" onclick="speakCompCallout('${comp.id}', 'results', event)" title="Direct Broadcast Results & Winners" style="flex: 1; justify-content: center; height: 34px;">
@@ -3517,7 +3558,7 @@ if (allCompIds.length > 0) {
 
             const doc = setupPDFDoc(
                 `Official Results: ${comp.name.toUpperCase()}`, 
-                `Category: ${comp.categories?.name || 'General'}  |  Generated: ${new Date().toLocaleString()}`
+                `${comp.publishOrder ? 'Result #' + comp.publishOrder + '  |  ' : ''}Category: ${comp.categories?.name || 'General'}  |  Generated: ${new Date().toLocaleString()}`
             );
 
             const tableData = results.map(r => [
@@ -3584,7 +3625,7 @@ if (allCompIds.length > 0) {
 
                 doc.setFontSize(11);
                 doc.setTextColor(31, 41, 55);
-                doc.text(`${comp.name.toUpperCase()} (${comp.categories?.name || 'GENERAL'})`, 14, startY);
+                doc.text(`${comp.publishOrder ? 'RESULT #' + comp.publishOrder + ' - ' : ''}${comp.name.toUpperCase()} (${comp.categories?.name || 'GENERAL'})`, 14, startY);
                 startY += 5;
 
                 doc.autoTable({
@@ -3660,6 +3701,7 @@ if (allCompIds.length > 0) {
                     const finalName = r.participant.name.toUpperCase() + memberString.toUpperCase();
 
                     csvData.push([
+                        comp.publishOrder ? String(comp.publishOrder) : '-',
                         comp.name.toUpperCase(),
                         (comp.categories?.name || 'General').toUpperCase(),
                         r.position.toString(),
@@ -3950,7 +3992,7 @@ if (allCompIds.length > 0) {
                 return;
             }
 
-            let csvData = [['Competition', 'Category', 'Pos', 'Code Letter', 'Participant/Group Name', 'Team', 'Grade', 'Points']];
+            let csvData = [['Result #', 'Competition', 'Category', 'Pos', 'Code Letter', 'Participant/Group Name', 'Team', 'Grade', 'Points']];
 
             filteredComps.forEach((comp) => {
                 const results = resList[comp.id] || [];
@@ -6346,7 +6388,7 @@ if (allCompIds.length > 0) {
                 const w3Text = w3 ? `${w3.participant.name}${w3.participant.unique_id ? ', Chest Number ' + w3.participant.unique_id : ''}${w3.participant.teams?.name ? ', representing ' + w3.participant.teams.name : ''}` : '';
 
                 if (w1Text || w2Text || w3Text) {
-                    speechScript = `${festName} Official Results Announcement. For the competition, ${comp.name}, held on ${stageDisplay}. `;
+                    speechScript = `${festName} Official Results Announcement. ${comp.publishOrder ? 'Result Number ' + comp.publishOrder + '. ' : ''}For the competition, ${comp.name}, held on ${stageDisplay}. `;
                     if (w1Text) speechScript += `First Place is awarded to: ${w1Text}. `;
                     if (w2Text) speechScript += `Second Place is awarded to: ${w2Text}. `;
                     if (w3Text) speechScript += `Third Place is awarded to: ${w3Text}. `;
@@ -6830,7 +6872,7 @@ if (allCompIds.length > 0) {
                 publishedCompsList.forEach(c => {
                     const opt = document.createElement('option');
                     opt.value = c.id;
-                    opt.innerText = `[RESULTS] ${c.name}`;
+                    opt.innerText = c.publishOrder ? `[RESULT #${c.publishOrder}] ${c.name}` : `[RESULTS] ${c.name}`;
                     grp.appendChild(opt);
                 });
                 compSelect.appendChild(grp);
