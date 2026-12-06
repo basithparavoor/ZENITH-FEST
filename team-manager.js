@@ -719,7 +719,9 @@ async function updateDashboardStats(prefetchedJudgements = null) {
                 const res = await supabaseClient
                     .from('judgements')
                     .select('participant_id, competition_id, awarded_mark')
-                    .in('competition_id', publishedCompIds);
+                    .in('competition_id', publishedCompIds)
+                    .not('participant_id', 'is', null)
+                    .not('awarded_mark', 'is', null);
                 judgements = res.data || [];
             }
             
@@ -727,9 +729,12 @@ async function updateDashboardStats(prefetchedJudgements = null) {
             const compAverages = {};
             
             (judgements || []).forEach(j => {
+                if(!j.competition_id || !j.participant_id || j.awarded_mark == null) return;
+                const markVal = parseFloat(j.awarded_mark);
+                if(isNaN(markVal)) return;
                 if(!compAverages[j.competition_id]) compAverages[j.competition_id] = {};
                 if(!compAverages[j.competition_id][j.participant_id]) compAverages[j.competition_id][j.participant_id] = [];
-                compAverages[j.competition_id][j.participant_id].push(parseFloat(j.awarded_mark));
+                compAverages[j.competition_id][j.participant_id].push(markVal);
             });
 
             publishedCompIds.forEach(compId => {
@@ -4742,7 +4747,9 @@ window.syncTeamResults = async function(forceFresh = true) {
             const { data: judgements } = await supabaseClient
                 .from('judgements')
                 .select('participant_id, competition_id, awarded_mark')
-                .in('competition_id', publishedCompIds);
+                .in('competition_id', publishedCompIds)
+                .not('participant_id', 'is', null)
+                .not('awarded_mark', 'is', null);
             globalJudgements = judgements || [];
         } else {
             globalJudgements = [];

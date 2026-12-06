@@ -813,7 +813,7 @@ async function loadAdminDashboard() {
             festQuery(supabaseClient.from('competitions').select('*, categories(id, name, is_general), stages(name)')),
             window.festosGetSetting ? window.festosGetSetting('master_schedule') : supabaseClient.from('settings').select('value').eq('id', 'master_schedule').maybeSingle().then(r => r.data?.value),
             festQuery(supabaseClient.from('teams').select('id, name')),
-            festQuery(supabaseClient.from('judgements').select('*')),
+            festQuery(supabaseClient.from('judgements').select('*').not('participant_id', 'is', null).not('awarded_mark', 'is', null).limit(10000)),
             festQuery(supabaseClient.from('participants').select('*')),
             loadPointSettings(),
             (typeof festosGetLedgerExclusions === 'function') ? festosGetLedgerExclusions() : Promise.resolve({}),
@@ -887,9 +887,12 @@ async function loadAdminDashboard() {
         
         let compAverages = {}; 
         (judgements || []).forEach(j => {
+           if(!j.competition_id || !j.participant_id || j.awarded_mark == null) return;
+           const markVal = parseFloat(j.awarded_mark);
+           if(isNaN(markVal)) return;
            if(!compAverages[j.competition_id]) compAverages[j.competition_id] = {};
            if(!compAverages[j.competition_id][j.participant_id]) compAverages[j.competition_id][j.participant_id] = { marks_array: [] };
-           compAverages[j.competition_id][j.participant_id].marks_array.push(parseFloat(j.awarded_mark));
+           compAverages[j.competition_id][j.participant_id].marks_array.push(markVal);
         });
 
         let teamScores = {};
@@ -9629,7 +9632,7 @@ async function loadParticipantPoints() {
             festQuery(supabaseClient.from('categories').select('*').order('name')),
             festQuery(supabaseClient.from('competitions').select('*, categories(name, is_general), participant_competitions(count)')),
             festQuery(supabaseClient.from('participants').select('*, teams(name), categories(name)')),
-            festQuery(supabaseClient.from('judgements').select('*')),
+            festQuery(supabaseClient.from('judgements').select('*').not('participant_id', 'is', null).not('awarded_mark', 'is', null).limit(10000)),
             festQuery(supabaseClient.from('participant_competitions').select('id, participant_id, competition_id')),
             getCategoryLimitConfig(),
             (typeof festosGetLedgerExclusions === 'function') ? festosGetLedgerExclusions() : Promise.resolve({})
@@ -9672,9 +9675,12 @@ async function loadParticipantPoints() {
 
         let compAverages = {}; 
         (judgements || []).forEach(j => {
+           if(!j.competition_id || !j.participant_id || j.awarded_mark == null) return;
+           const markVal = parseFloat(j.awarded_mark);
+           if(isNaN(markVal)) return;
            if(!compAverages[j.competition_id]) compAverages[j.competition_id] = {};
            if(!compAverages[j.competition_id][j.participant_id]) compAverages[j.competition_id][j.participant_id] = { marks_array: [] };
-           compAverages[j.competition_id][j.participant_id].marks_array.push(parseFloat(j.awarded_mark));
+           compAverages[j.competition_id][j.participant_id].marks_array.push(markVal);
         });
 
         let compResults = {};
@@ -12262,6 +12268,8 @@ async function executeBulkCertificatesDownload() {
             const { data: judgements } = await festQuery(
                 supabaseClient.from('judgements')
                     .select('participant_id, awarded_mark, participants(id, name, unique_id, team_id, teams(name))')
+                    .not('participant_id', 'is', null)
+                    .not('awarded_mark', 'is', null)
             ).eq('competition_id', comp.id);
 
             if (!judgements || judgements.length === 0) continue;
@@ -12269,10 +12277,12 @@ async function executeBulkCertificatesDownload() {
             // Group judgements by participant_id
             const pMap = {};
             judgements.forEach(j => {
-                if (!j.participants) return;
+                if (!j.participants || !j.participant_id || j.awarded_mark == null) return;
+                const markVal = parseFloat(j.awarded_mark);
+                if (isNaN(markVal)) return;
                 const pId = j.participant_id;
                 if (!pMap[pId]) pMap[pId] = { participant: j.participants, marks: [] };
-                pMap[pId].marks.push(parseFloat(j.awarded_mark));
+                pMap[pId].marks.push(markVal);
             });
 
             // Calculate averages (dropping outliers if >= 3 marks)
@@ -12533,18 +12543,22 @@ async function bulkDownloadCertificates(compId) {
         const { data: judgements } = await supabaseClient
             .from('judgements')
             .select('participant_id, awarded_mark, participants(id, name, unique_id, team_id, teams(name))')
-            .eq('competition_id', compId);
+            .eq('competition_id', compId)
+            .not('participant_id', 'is', null)
+            .not('awarded_mark', 'is', null);
             
         if (!judgements || judgements.length === 0) throw new Error("No judgements found for this competition yet.");
 
         // 3. Group, Average, Drop Outliers
         const pMap = {};
         judgements.forEach(j => {
-            if (!j.participants) return;
+            if (!j.participants || !j.participant_id || j.awarded_mark == null) return;
+            const markVal = parseFloat(j.awarded_mark);
+            if (isNaN(markVal)) return;
             
             const pId = j.participant_id;
             if (!pMap[pId]) pMap[pId] = { participant: j.participants, marks: [] };
-            pMap[pId].marks.push(parseFloat(j.awarded_mark));
+            pMap[pId].marks.push(markVal);
         });
 
         // 4. Calculate Final Marks 
@@ -12762,7 +12776,9 @@ async function viewCompetitionLog(compId) {
         const { data: judgements, error: judgeErr } = await supabaseClient
             .from('judgements')
             .select('participant_id, awarded_mark, users(username)')
-            .eq('competition_id', compId);
+            .eq('competition_id', compId)
+            .not('participant_id', 'is', null)
+            .not('awarded_mark', 'is', null);
 
         if (judgeErr) throw judgeErr;
 
@@ -12771,8 +12787,11 @@ async function viewCompetitionLog(compId) {
         if (judgements && judgements.length > 0) {
             let pMarks = {};
             judgements.forEach(j => {
+                if(!j.participant_id || j.awarded_mark == null) return;
+                const markVal = parseFloat(j.awarded_mark);
+                if(isNaN(markVal)) return;
                 if(!pMarks[j.participant_id]) pMarks[j.participant_id] = [];
-                pMarks[j.participant_id].push(parseFloat(j.awarded_mark));
+                pMarks[j.participant_id].push(markVal);
             });
 
             let pAverages = Object.keys(pMarks).map(pId => {

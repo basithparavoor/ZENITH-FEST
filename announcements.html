@@ -14,7 +14,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.6.0"></script>
+<script src="festos-core.js?v=4.7.0"></script>
     
     <!-- jsPDF & AutoTable for PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2509,7 +2509,9 @@ function calculateResults(judgements, savedAwards) {
 
     // 1. Group and collect all marks
     judgements.forEach(j => {
-        if (!j.participants || !j.participants.id) return; 
+        if (!j.participants || !j.participants.id || j.awarded_mark == null) return;
+        const markVal = parseFloat(j.awarded_mark);
+        if (isNaN(markVal)) return;
         const comp = publishedComps.find(c => c.id === j.competition_id); 
         if (!comp) return;
 
@@ -2521,7 +2523,7 @@ function calculateResults(judgements, savedAwards) {
             compGroups[j.competition_id].participants[pId] = { participant: j.participants, marks_array: [] };
             compGroups[j.competition_id].total_enrolled++;
         }
-        compGroups[j.competition_id].participants[pId].marks_array.push(parseFloat(j.awarded_mark));
+        compGroups[j.competition_id].participants[pId].marks_array.push(markVal);
     });
 
     // 2. Calculate Averages & Assign Positions (Canonical tie-aware logic matching Admin & Live Results)

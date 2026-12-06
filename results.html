@@ -9,7 +9,7 @@
     <!-- Supabase JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.6.0"></script>
+<script src="festos-core.js?v=4.7.0"></script>
     
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -4660,7 +4660,9 @@
             const compGroups = {};
             
             judgements.forEach(j => {
-                if (!j.participants || !j.participants.id) return; 
+                if (!j.participants || !j.participants.id || j.awarded_mark == null) return;
+                const markVal = parseFloat(j.awarded_mark);
+                if (isNaN(markVal)) return;
                 const comp = publishedCompetitions.find(c => c.id === j.competition_id);
                 if(!compGroups[j.competition_id]) {
                     compGroups[j.competition_id] = { participants: {}, comp_data: comp, total_enrolled: 0 };
@@ -4670,7 +4672,7 @@
                     compGroups[j.competition_id].participants[pId] = { participant: j.participants, marks_array: [] };
                     compGroups[j.competition_id].total_enrolled++;
                 }
-                compGroups[j.competition_id].participants[pId].marks_array.push(parseFloat(j.awarded_mark));
+                compGroups[j.competition_id].participants[pId].marks_array.push(markVal);
             });
 
             for (const [compId, compData] of Object.entries(compGroups)) {
