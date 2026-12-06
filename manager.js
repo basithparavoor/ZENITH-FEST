@@ -1400,11 +1400,14 @@ async function loadPublishableComps() {
 function filterPendingPublish() {
     const search = (document.getElementById('searchPending')?.value || '').toLowerCase();
     const catFilter = document.getElementById('filterPendingCategory')?.value || '';
+    const typeFilter = document.getElementById('filterPendingType')?.value || '';
     const grid = document.getElementById('publish-grid');
     grid.innerHTML = '';
 
     const filtered = allPendingComps.filter(c => {
         if (catFilter && (c.categories?.name || '') !== catFilter) return false;
+        if (typeFilter === 'solo' && c.is_group) return false;
+        if (typeFilter === 'group' && !c.is_group) return false;
         if (search && !c.name.toLowerCase().includes(search) && !(c.categories?.name || '').toLowerCase().includes(search) && !(c.stages?.name || '').toLowerCase().includes(search)) return false;
         return true;
     });
@@ -1458,11 +1461,14 @@ async function loadPublishedResults() {
 function filterPublished() {
     const search = (document.getElementById('searchPublished')?.value || '').toLowerCase();
     const catFilter = document.getElementById('filterPublishedCategory')?.value || '';
+    const typeFilter = document.getElementById('filterPublishedType')?.value || '';
     const grid = document.getElementById('published-grid');
     grid.innerHTML = '';
 
     const filtered = allPublishedComps.filter(c => {
         if (catFilter && (c.categories?.name || '') !== catFilter) return false;
+        if (typeFilter === 'solo' && c.is_group) return false;
+        if (typeFilter === 'group' && !c.is_group) return false;
         if (search && !c.name.toLowerCase().includes(search) && !(c.categories?.name || '').toLowerCase().includes(search) && !(c.stages?.name || '').toLowerCase().includes(search)) return false;
         return true;
     });

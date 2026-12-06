@@ -1238,6 +1238,35 @@
             }
             .modal-header { margin-bottom: 1rem !important; }
             .modal-header h3 { font-size: 1.15rem !important; }
+            #publish .toolbar > div,
+            #published-results .toolbar > div {
+                flex: 1 1 100% !important;
+                min-width: 0 !important;
+            }
+        }
+
+        /* Align custom-picker triggers inside filter toolbars with adjacent search inputs */
+        .toolbar .control-input {
+            height: 44px;
+            padding-top: 0;
+            padding-bottom: 0;
+        }
+        .toolbar .festos-custom-select-trigger {
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            background: var(--bg-main);
+            color: var(--text-main);
+            font-weight: 600;
+            min-height: 44px;
+            height: 44px;
+            padding: 0 1rem;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+        }
+        .toolbar .festos-custom-select-trigger:hover,
+        .toolbar .festos-custom-select-trigger.open,
+        .toolbar .festos-custom-select-trigger:focus-visible {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-ring);
         }
 
     </style>
@@ -1483,44 +1512,72 @@
         </div>
 
         <div id="publish" class="content-section">
-            <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem;">
+            <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
                 <div>
                     <h2>Pending Publications</h2>
                     <p>Review and publish completed judgements to the Live Portal.</p>
                 </div>
-                <div style="display: flex; gap: 0.75rem; align-items: center; width: 100%; max-width: 680px; flex-wrap: wrap;">
-                    <div class="search-wrapper" style="flex: 1.5; min-width: 200px;">
-                        <i class="ph ph-magnifying-glass"></i>
-                        <input type="text" id="searchPending" class="control-input" placeholder="Search pending results..." oninput="filterPendingPublish()">
-                    </div>
-                    <select id="filterPendingCategory" class="control-input" style="flex: 1; min-width: 155px;" onchange="filterPendingPublish()">
-                        <option value="">All Categories</option>
-                    </select>
-                    <div id="live-published-count" style="background: var(--primary-light); color: var(--primary); padding: 0.75rem 1rem; border-radius: var(--radius-md); font-weight: 600; font-size: 0.9rem; white-space: nowrap; border: 1px solid var(--primary-ring);">
+                <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                    <div id="live-published-count" style="background: var(--primary-light); color: var(--primary); padding: 0.55rem 0.95rem; border-radius: var(--radius-md); font-weight: 700; font-size: 0.85rem; white-space: nowrap; border: 1px solid var(--primary-ring);">
                         0 Published
                     </div>
+                    <button type="button" class="btn btn-outline" onclick="loadPublishableComps()" style="min-height: 38px; padding: 0.45rem 0.9rem; font-size: 0.85rem;">
+                        <i class="ph ph-arrows-clockwise"></i> <span>Refresh</span>
+                    </button>
+                </div>
+            </div>
+            <div class="toolbar" style="padding: 0.95rem 1.15rem; margin-bottom: 1.5rem; gap: 0.75rem;">
+                <div class="search-wrapper" style="flex: 2; min-width: 220px;">
+                    <i class="ph ph-magnifying-glass"></i>
+                    <input type="text" id="searchPending" class="control-input" placeholder="Search competition, category, or stage..." oninput="filterPendingPublish()">
+                </div>
+                <div style="flex: 1; min-width: 170px;">
+                    <select id="filterPendingCategory" class="control-input" onchange="filterPendingPublish()">
+                        <option value="">All Categories</option>
+                    </select>
+                </div>
+                <div style="flex: 0.8; min-width: 140px;">
+                    <select id="filterPendingType" class="control-input" onchange="filterPendingPublish()">
+                        <option value="">All Types</option>
+                        <option value="solo">Solo Events</option>
+                        <option value="group">Group Events</option>
+                    </select>
                 </div>
             </div>
             <div class="card-grid" id="publish-grid"></div>
         </div>
 
         <div id="published-results" class="content-section">
-            <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem;">
+            <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
                 <div>
                     <h2>Published Results</h2>
                     <p>Competitions below are currently visible on the Live Portal.</p>
                 </div>
-                <div style="display: flex; gap: 0.75rem; align-items: center; width: 100%; max-width: 680px; flex-wrap: wrap;">
-                    <div class="search-wrapper" style="flex: 1.5; min-width: 200px;">
-                        <i class="ph ph-magnifying-glass"></i>
-                        <input type="text" id="searchPublished" class="control-input" placeholder="Search live results..." oninput="filterPublished()">
-                    </div>
-                    <select id="filterPublishedCategory" class="control-input" style="flex: 1; min-width: 155px;" onchange="filterPublished()">
-                        <option value="">All Categories</option>
-                    </select>
-                    <div id="published-results-badge" style="background: var(--success-light); color: var(--success); padding: 0.75rem 1rem; border-radius: var(--radius-md); font-weight: 700; font-size: 0.9rem; white-space: nowrap; border: 1px solid rgba(16, 185, 129, 0.25);">
+                <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                    <div id="published-results-badge" style="background: var(--success-light); color: var(--success); padding: 0.55rem 0.95rem; border-radius: var(--radius-md); font-weight: 700; font-size: 0.85rem; white-space: nowrap; border: 1px solid rgba(16, 185, 129, 0.25);">
                         0 Live
                     </div>
+                    <button type="button" class="btn btn-outline" onclick="loadPublishedResults()" style="min-height: 38px; padding: 0.45rem 0.9rem; font-size: 0.85rem;">
+                        <i class="ph ph-arrows-clockwise"></i> <span>Refresh</span>
+                    </button>
+                </div>
+            </div>
+            <div class="toolbar" style="padding: 0.95rem 1.15rem; margin-bottom: 1.5rem; gap: 0.75rem;">
+                <div class="search-wrapper" style="flex: 2; min-width: 220px;">
+                    <i class="ph ph-magnifying-glass"></i>
+                    <input type="text" id="searchPublished" class="control-input" placeholder="Search competition, category, or stage..." oninput="filterPublished()">
+                </div>
+                <div style="flex: 1; min-width: 170px;">
+                    <select id="filterPublishedCategory" class="control-input" onchange="filterPublished()">
+                        <option value="">All Categories</option>
+                    </select>
+                </div>
+                <div style="flex: 0.8; min-width: 140px;">
+                    <select id="filterPublishedType" class="control-input" onchange="filterPublished()">
+                        <option value="">All Types</option>
+                        <option value="solo">Solo Events</option>
+                        <option value="group">Group Events</option>
+                    </select>
                 </div>
             </div>
             <div class="card-grid" id="published-grid"></div>
@@ -1777,7 +1834,7 @@
 
     <script src="fest-config.js"></script>
 <script src="festos-core.js?v=4.4.3"></script>
-    <script src="manager.js?v=4.1.0"></script>
+    <script src="manager.js?v=4.5.0"></script>
     
 <!-- Competition Redo & Status Revert Modal -->
 <style>
