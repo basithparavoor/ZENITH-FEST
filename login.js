@@ -66,6 +66,9 @@ const ROLE_ROUTES = {
                     const parts = host.split('.');
                     if (parts.length >= 3 && !['www','app','admin','superadmin','api'].includes(parts[0])) sub = parts[0];
                 }
+                if (window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id && user.fest_id && user.fest_id !== window.FESTOS_NATIVE_FEST.id) {
+                    return;
+                }
                 if (sub && user.fest_id && !user.fest_id.toLowerCase().includes(sub)) {
                     // Mismatched tenant session: stay on login page
                     return;
@@ -86,11 +89,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     checkExistingSession();
     loadSavedUsername();
 
-    // Dynamically apply branding for the current domain's festival
+    // Dynamically apply branding for the current domain's festival only if no custom scoped branding cache already exists
     try {
         if (typeof festosDomains !== 'undefined' && typeof festosDomains.resolveCurrentFest === 'function') {
             const fest = await festosDomains.resolveCurrentFest();
-            if (fest && typeof festosBranding !== 'undefined' && typeof festosBranding.apply === 'function') {
+            const hasScopedCustom = fest && fest.id && (localStorage.getItem(`festos_branding_cache_${fest.id}`) || localStorage.getItem(`festos_cfg_system_branding_${fest.id}`));
+            if (fest && !hasScopedCustom && typeof festosBranding !== 'undefined' && typeof festosBranding.apply === 'function') {
                 festosBranding.apply({
                     fest_name: fest.name,
                     fest_logo: fest.logo,

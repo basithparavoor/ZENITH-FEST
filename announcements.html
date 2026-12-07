@@ -1700,9 +1700,9 @@
         <div class="brand"><script>
         (function(){
             try {
-                // 1. Resolve host domain festival first for strict tenant isolation
-                let festId = '';
-                try {
+                // 1. Resolve native fest or host domain festival first for strict tenant isolation
+                let festId = (window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id) ? window.FESTOS_NATIVE_FEST.id : '';
+                if (!festId) try {
                     const host = (window.location.hostname || '').toLowerCase();
                     const base = 'festos.clubad.space';
                     let sub = '';

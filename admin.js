@@ -5271,15 +5271,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async function fetchAndSyncBranding() {
     try {
-        const festId = window.festosAuth ? window.festosAuth.getCurrentFestId() : null;
-        const val = window.festosGetSetting ? await window.festosGetSetting('system_branding', festId) : null;
+        const festId = window.festosAuth ? window.festosAuth.getCurrentFestId() : (typeof getActiveFestId === 'function' ? getActiveFestId() : null);
+        if (!festId) return;
+        const val = window.festosGetSetting ? await window.festosGetSetting('system_branding', festId, { fresh: true }) : null;
         if(val) {
-            localStorage.setItem('festBranding', JSON.stringify(val));
-            applyGlobalBranding(val);
-        } else if (festId && typeof supabaseClient !== 'undefined') {
+            const stamped = { ...val, _fest_id: festId };
+            localStorage.setItem('festos_branding_cache_' + festId, JSON.stringify(stamped));
+            localStorage.setItem('festBranding', JSON.stringify(stamped));
+            applyGlobalBranding(stamped);
+        } else if (typeof supabaseClient !== 'undefined') {
             const { data: fData } = await supabaseClient.from('fests').select('name, logo').eq('id', festId).maybeSingle();
             if (fData && (fData.name || fData.logo)) {
-                const b = { fest_name: fData.name, fest_logo: fData.logo, display_mode: fData.logo ? 'both' : 'name' };
+                const b = { fest_name: fData.name, fest_logo: fData.logo, display_mode: fData.logo ? 'both' : 'name', _fest_id: festId };
+                localStorage.setItem('festos_branding_cache_' + festId, JSON.stringify(b));
                 localStorage.setItem('festBranding', JSON.stringify(b));
                 applyGlobalBranding(b);
             }
@@ -9302,16 +9306,19 @@ async function saveBrandingSettings() {
 async function fetchAndApplyBranding() {
     try {
         const festId = window.festosAuth ? window.festosAuth.getCurrentFestId() : (typeof getActiveFestId === 'function' ? getActiveFestId() : null);
-        let val = window.festosGetSetting ? await window.festosGetSetting('system_branding', festId) : null;
-        if (!val && festId && typeof supabaseClient !== 'undefined') {
+        if (!festId) return;
+        let val = window.festosGetSetting ? await window.festosGetSetting('system_branding', festId, { fresh: true }) : null;
+        if (!val && typeof supabaseClient !== 'undefined') {
             const { data: fData } = await supabaseClient.from('fests').select('name, logo').eq('id', festId).maybeSingle();
             if (fData && (fData.name || fData.logo)) {
                 val = { fest_name: fData.name, fest_logo: fData.logo, display_mode: fData.logo ? 'both' : 'name' };
             }
         }
         if (val) {
-            if (festId && typeof val === 'object') {
-                val._fest_id = festId;
+            const curFid = window.festosAuth ? window.festosAuth.getCurrentFestId() : (typeof getActiveFestId === 'function' ? getActiveFestId() : null);
+            if (curFid && curFid !== festId) return;
+            if (typeof val === 'object') {
+                val = { ...val, _fest_id: festId };
                 try {
                     localStorage.setItem('festos_branding_cache_' + festId, JSON.stringify(val));
                 } catch(e) {}
@@ -9325,6 +9332,11 @@ async function fetchAndApplyBranding() {
 
 function applyGlobalBranding(brandingData) {
     if (!brandingData) return;
+    const expectedFid = (window.festosAuth && window.festosAuth.getCurrentFestId) ? window.festosAuth.getCurrentFestId() : (typeof getActiveFestId === 'function' ? getActiveFestId() : null);
+    if (expectedFid && brandingData._fest_id && brandingData._fest_id !== expectedFid) {
+        console.warn('[Admin Branding Guard] Ignoring mismatched branding for', brandingData._fest_id, 'expected', expectedFid);
+        return;
+    }
     const validName = brandingData.fest_name && brandingData.fest_name.trim() !== '';
     const rawLogo = brandingData.fest_logo && brandingData.fest_logo.trim() !== '' ? brandingData.fest_logo.trim() : '';
     const validLogo = rawLogo !== '' && rawLogo !== 'festos-logo.svg' && rawLogo !== '/festos-logo.svg';

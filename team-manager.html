@@ -594,9 +594,9 @@
         <div class="brand" id="teamSidebarBrand"><script>
         (function(){
             try {
-                // 1. Resolve host domain festival first for strict tenant isolation
-                let festId = '';
-                try {
+                // 1. Resolve native fest or host domain festival first for strict tenant isolation
+                let festId = (window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id) ? window.FESTOS_NATIVE_FEST.id : '';
+                if (!festId) try {
                     const host = (window.location.hostname || '').toLowerCase();
                     const base = 'festos.clubad.space';
                     let sub = '';
@@ -1288,7 +1288,7 @@
                     <button type="button" class="btn btn-outline" onclick="closeTMStatusPreviewModal()"><i class="fa-solid fa-xmark"></i> CLOSE</button>
                 </div>
             </div>
-            <div id="tms-preview-sheet-host" style="overflow: auto; flex: 1; background: #F1F5F9; padding: 1rem; border-radius: 10px;"></div>
+            <div id="tms-preview-sheet-host" style="overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; flex: 1; background: #E2E8F0; padding: 1rem; border-radius: 10px;"></div>
         </div>
     </div>
 
@@ -1487,7 +1487,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="id-badge-engine.js" defer></script>
     <script src="team-manager.js?v=4.7.0" defer></script>
-    <script src="team-status-reports.js?v=4.7.0" defer></script>
+    <script src="team-status-reports.js?v=4.8.0" defer></script>
         <script src="custom-pickers.js?v=4.4.3"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@
     <link rel="icon" href="festos-logo.svg" type="image/svg+xml">
     <link rel="alternate icon" href="favicon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="fest-config.js"></script>
     <script>
   (function autoRedirectIfLoggedIn() {
     try {
@@ -14,7 +15,8 @@
       if (p.get("switch") === "true" || p.get("logout") === "true") return;
       var routes = { super_admin: "superadmin.html", master_admin: "admin.html", admin: "admin.html", fest_manager: "manager.html", team_manager: "team-manager.html", stage_controller: "stage-controller.html", judge: "judge.html", announcer: "announcements.html", stage_announcer: "announcements.html" };
 
-      // Tenant isolation: if on a specific subdomain, ensure session matches subdomain
+      // Tenant isolation: native APK & subdomain session match
+      var nativeFest = window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id ? window.FESTOS_NATIVE_FEST : null;
       var host = (window.location.hostname || '').toLowerCase();
       var base = 'festos.clubad.space';
       var sub = '';
@@ -26,7 +28,7 @@
       }
 
       var sa = localStorage.getItem("festSuperAdmin");
-      if (sa) {
+      if (sa && !nativeFest) {
         var pSa = JSON.parse(sa);
         if (pSa && (pSa.role === "super_admin" || pSa.is_super_admin)) {
           window.location.replace("superadmin.html");
@@ -38,6 +40,9 @@
         var user = JSON.parse(u);
         var r = String(user && user.role || '').trim().toLowerCase();
         if (r && routes[r]) {
+          if (nativeFest && user.fest_id && user.fest_id !== nativeFest.id) {
+            return;
+          }
           if (sub && user.fest_id && !user.fest_id.toLowerCase().includes(sub)) {
             return;
           }
@@ -51,23 +56,46 @@
 <script>
   (function preseedDomainFestival() {
     try {
+      var nativeFest = window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id ? window.FESTOS_NATIVE_FEST : null;
       var host = (window.location.hostname || '').toLowerCase();
       var p = new URLSearchParams(window.location.search);
       var q = (p.get('fest') || p.get('fest_id') || p.get('domain') || p.get('slug') || '').toLowerCase();
 
       var fests = [
-        { key: 'vib', name: 'VIBRANIUM', logo: 'vibranium-logo.png', apk: 'VIBRANIUM_v4.2.0.apk' },
-        { key: 'elo', name: "ELOQUENTIA '26", logo: 'eloquentia-logo.png', apk: 'ELOQUENTIA_26_v4.2.0.apk' },
-        { key: 'zeit', name: 'ZEITGEIST', logo: 'zeitgeist-logo.png', apk: 'ZEITGEIST_v4.2.0.apk' },
-        { key: 'ely', name: 'ELYSIUM-26', logo: 'elysium-logo.png', apk: 'ELYSIUM_26_v4.2.0.apk' }
+        { id: 'fest_vib26_muml4haa', key: 'vib', slug: 'vib26', name: 'VIBRANIUM', logo: 'vibranium-logo.png', apk: 'VIBRANIUM_v4.2.0.apk' },
+        { id: 'fest_eloquentia_mvtbeu2t', key: 'elo', slug: 'eloquentia', name: "ELOQUENTIA '26", logo: 'eloquentia-logo.png', apk: 'ELOQUENTIA_26_v4.2.0.apk' },
+        { id: 'fest_zeitgeist_mvdlia5k', key: 'zeit', slug: 'zeitgeist', name: 'ZEITGEIST', logo: 'zeitgeist-logo.png', apk: 'ZEITGEIST_v4.2.0.apk' },
+        { id: 'fest_elysium26_mw8x8v0o', key: 'ely', slug: 'elysium26', name: 'ELYSIUM-26', logo: 'elysium-logo.png', apk: 'ELYSIUM_26_v4.2.0.apk' }
       ];
 
       var matched = null;
-      for (var i = 0; i < fests.length; i++) {
-        var f = fests[i];
-        if (host.indexOf(f.key) !== -1 || q.indexOf(f.key) !== -1) {
-          matched = f;
-          break;
+      if (nativeFest) {
+        for (var j = 0; j < fests.length; j++) {
+          if (fests[j].id === nativeFest.id || fests[j].slug === nativeFest.slug) {
+            matched = {
+              id: nativeFest.id,
+              name: nativeFest.name || fests[j].name,
+              logo: (nativeFest.logo && nativeFest.logo.indexOf('festos-logo.svg') === -1) ? nativeFest.logo : fests[j].logo,
+              apk: (nativeFest.apkName ? nativeFest.apkName + '_v4.2.0.apk' : fests[j].apk)
+            };
+            break;
+          }
+        }
+        if (!matched) {
+          matched = {
+            id: nativeFest.id,
+            name: nativeFest.name || 'Festival',
+            logo: nativeFest.logo || 'festos-logo.svg',
+            apk: nativeFest.apkName ? nativeFest.apkName + '_v4.2.0.apk' : 'festos-app.apk'
+          };
+        }
+      } else {
+        for (var i = 0; i < fests.length; i++) {
+          var f = fests[i];
+          if (host.indexOf(f.key) !== -1 || q.indexOf(f.key) !== -1) {
+            matched = f;
+            break;
+          }
         }
       }
       if (matched) {
@@ -625,8 +653,7 @@
         </div>
     </div>
 
-    <script src="fest-config.js"></script>
-    <script src="festos-core.js?v=4.4.3"></script>
+    <script src="festos-core.js?v=4.7.0"></script>
     <script src="mobile-native.js"></script>
     <script src="login.js"></script>
 </body>

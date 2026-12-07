@@ -499,22 +499,38 @@ const festosDomains = {
                 newspaper_config: fest.newspaper_config || null
             };
 
-            // Pre-cache branding for this festival so dashboards immediately have it!
+            // Pre-cache branding for this festival ONLY if no custom scoped branding cache already exists
             if (fest.name || fest.logo) {
-                const brandObj = {
-                    fest_name: fest.name || 'Festival',
-                    fest_logo: (fest.logo && !fest.logo.includes('festos-logo.svg')) ? fest.logo : '',
-                    display_mode: fest.logo ? 'both' : 'name',
-                    _fest_id: fest.id
-                };
+                let hasCustomScopedCache = false;
                 try {
-                    localStorage.setItem(`festos_branding_cache_${fest.id}`, JSON.stringify(brandObj));
-                    localStorage.setItem('festBranding', JSON.stringify(brandObj));
+                    const existingRaw = localStorage.getItem(`festos_branding_cache_${fest.id}`) ||
+                                        localStorage.getItem(`festos_cfg_system_branding_${fest.id}`);
+                    if (existingRaw) {
+                        const existingParsed = JSON.parse(existingRaw);
+                        if (existingParsed && (!existingParsed._fest_id || existingParsed._fest_id === fest.id) && (existingParsed.fest_name || existingParsed.fest_logo)) {
+                            hasCustomScopedCache = true;
+                        }
+                    }
                 } catch(e) {}
 
-                // If inside dashboard or festival portal (including domain login), apply branding right away!
-                if (window.festosBranding && typeof window.festosBranding.apply === 'function') {
-                    window.festosBranding.apply(brandObj);
+                if (!hasCustomScopedCache) {
+                    const brandObj = {
+                        fest_name: fest.name || 'Festival',
+                        fest_logo: (fest.logo && !fest.logo.includes('festos-logo.svg')) ? fest.logo : '',
+                        display_mode: fest.logo ? 'both' : 'name',
+                        _fest_id: fest.id
+                    };
+                    try {
+                        localStorage.setItem(`festos_branding_cache_${fest.id}`, JSON.stringify(brandObj));
+                        const curFid = (typeof festosAuth !== 'undefined' && festosAuth.getCurrentFestId) ? festosAuth.getCurrentFestId() : fest.id;
+                        if (!curFid || curFid === fest.id) {
+                            localStorage.setItem('festBranding', JSON.stringify(brandObj));
+                        }
+                    } catch(e) {}
+
+                    if (window.festosBranding && typeof window.festosBranding.apply === 'function') {
+                        window.festosBranding.apply(brandObj);
+                    }
                 }
             }
 
@@ -528,12 +544,35 @@ const festosDomains = {
 
     // Guaranteed async resolution: fetches live fests table and identifies the exact fest
     async resolveCurrentFest(forceRefresh = false) {
-        // 0. Dedicated native festival build override
+        // 0. Dedicated native festival build override: strictly lock tenant scope to embedded fest
         if (typeof window !== 'undefined' && window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id) {
+            const nativeFest = window.FESTOS_NATIVE_FEST;
+            if (typeof festosPurgeCrossTenantBranding === 'function') {
+                festosPurgeCrossTenantBranding(nativeFest.id);
+            }
             const list = this.getFestList();
-            const matched = list.find(f => f && (f.id === window.FESTOS_NATIVE_FEST.id || f.slug === window.FESTOS_NATIVE_FEST.slug)) || window.FESTOS_NATIVE_FEST;
-            this.applyResolvedFest(matched);
-            return matched;
+            const cachedMatch = list.find(f => f && (f.id === nativeFest.id || (nativeFest.slug && f.slug === nativeFest.slug)));
+            const merged = cachedMatch ? { ...cachedMatch, ...nativeFest, logo: cachedMatch.logo || nativeFest.logo || '' } : nativeFest;
+            this.applyResolvedFest(merged);
+
+            // Sync live fests metadata strictly for this native festival in background
+            const client = (typeof festosSupabase !== 'undefined' && festosSupabase)
+                ? festosSupabase
+                : (typeof window !== 'undefined' ? (window.festosSupabase || window.supabaseClient) : null);
+            if (client) {
+                try {
+                    const { data: liveRow } = await client.from('fests')
+                        .select('id, name, slug, domain, public_results_slug, logo, created_at, start_date, end_date, venue, status, theme_color')
+                        .eq('id', nativeFest.id)
+                        .maybeSingle();
+                    if (liveRow && liveRow.id === nativeFest.id) {
+                        const liveMerged = { ...liveRow, ...nativeFest, name: liveRow.name || nativeFest.name, logo: liveRow.logo || nativeFest.logo || '' };
+                        this.applyResolvedFest(liveMerged);
+                        return liveMerged;
+                    }
+                } catch(e) {}
+            }
+            return merged;
         }
 
         const host = this.getHostname();
@@ -669,7 +708,7 @@ function festosPurgeCrossTenantBranding(targetFestId = null) {
             if (raw) {
                 try {
                     const parsed = JSON.parse(raw);
-                    if (!targetFestId || (parsed && parsed._fest_id && parsed._fest_id !== targetFestId)) {
+                    if (!targetFestId || !parsed || !parsed._fest_id || parsed._fest_id !== targetFestId) {
                         localStorage.removeItem(k);
                     }
                 } catch(e) {
@@ -678,24 +717,26 @@ function festosPurgeCrossTenantBranding(targetFestId = null) {
             }
         });
         // Purge un-namespaced legacy keys that can cross-contaminate between festivals
-        ['websiteConfig', 'festos_cfg_website_config', 'festos_cfg_points_ledger_exclusions'].forEach(k => {
+        ['websiteConfig', 'festos_cfg_website_config', 'festos_cfg_points_ledger_exclusions', 'festos_branding_cache'].forEach(k => {
             try { localStorage.removeItem(k); } catch(e) {}
         });
         if (targetFestId && typeof localStorage !== 'undefined') {
             // Purge results cache belonging to any other festival
+            const toRemove = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
                 if (key && key.startsWith('festos_results_cache_') && key !== ('festos_results_cache_' + targetFestId)) {
-                    localStorage.removeItem(key);
+                    toRemove.push(key);
                 }
             }
+            toRemove.forEach(k => localStorage.removeItem(k));
         }
         if (typeof sessionStorage !== 'undefined') {
             const sRaw = sessionStorage.getItem('festBranding');
             if (sRaw) {
                 try {
                     const parsed = JSON.parse(sRaw);
-                    if (!targetFestId || (parsed && parsed._fest_id && parsed._fest_id !== targetFestId)) {
+                    if (!targetFestId || !parsed || !parsed._fest_id || parsed._fest_id !== targetFestId) {
                         sessionStorage.removeItem('festBranding');
                     }
                 } catch(e) {
@@ -704,7 +745,7 @@ function festosPurgeCrossTenantBranding(targetFestId = null) {
             }
         }
         if (typeof window !== 'undefined' && window.systemBranding) {
-            if (!targetFestId || (window.systemBranding._fest_id && window.systemBranding._fest_id !== targetFestId)) {
+            if (!targetFestId || !window.systemBranding._fest_id || window.systemBranding._fest_id !== targetFestId) {
                 window.systemBranding = null;
             }
         }
@@ -767,6 +808,11 @@ const festosBranding = {
     },
 
     getResolvedDomainFest() {
+        if (typeof window !== 'undefined' && window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id) {
+            const nf = window.FESTOS_NATIVE_FEST;
+            const found = (typeof festosDomains !== 'undefined' && festosDomains.findFest) ? festosDomains.findFest(nf.id) : null;
+            return found ? { ...found, ...nf, logo: found.logo || nf.logo || '' } : nf;
+        }
         if (typeof festosDomains === 'undefined') return null;
 
         const host = festosDomains.getHostname();
@@ -1049,6 +1095,11 @@ const festosBranding = {
                     if (branding.fest_logo === 'festos-logo.svg' || branding.fest_logo === '/festos-logo.svg') {
                         branding.fest_logo = '';
                     }
+                    branding._fest_id = festId;
+                    const activeFestNow = festosAuth.getCurrentFestId();
+                    if (activeFestNow && activeFestNow !== festId) {
+                        return;
+                    }
                     try { localStorage.setItem(this.getCacheKey(festId), JSON.stringify(branding)); } catch(e) {}
                     this.apply(branding);
                 }
@@ -1099,9 +1150,12 @@ const festosBranding = {
         const currentFestId = (isLogin && domainFest) ? domainFest.id : (isLogin || isPlatform ? null : festosAuth.getCurrentFestId());
 
         // Strict cross-tenant protection: reject if brandingData explicitly belongs to another festival
-        if (!isLogin && !isPlatform && currentFestId && brandingData._fest_id && brandingData._fest_id !== currentFestId) {
-            console.warn(`[Branding Security] Rejecting brandingData from '${brandingData._fest_id}' on '${currentFestId}' portal.`);
-            return;
+        if (!isLogin && !isPlatform && currentFestId && (!brandingData._fest_id || brandingData._fest_id !== currentFestId)) {
+            if (brandingData._fest_id) {
+                console.warn(`[Branding Security] Rejecting brandingData from '${brandingData._fest_id}' on '${currentFestId}' portal.`);
+                return;
+            }
+            brandingData._fest_id = currentFestId;
         }
 
         let festName = brandingData.fest_name ? brandingData.fest_name.trim() : '';
@@ -1109,11 +1163,13 @@ const festosBranding = {
         const displayMode = brandingData.display_mode || 'both';
 
         const resolveStaticLogo = (name, slug, id) => {
-            const s = (String(name || '') + ' ' + String(slug || '') + ' ' + String(id || '')).toLowerCase();
-            if (s.includes('vib')) return 'vibranium-logo.png';
-            if (s.includes('elo')) return 'eloquentia-logo.png';
-            if (s.includes('zeit')) return 'zeitgeist-logo.png';
-            if (s.includes('ely')) return 'elysium-logo.png';
+            const n = String(name || '').trim().toLowerCase();
+            const sl = String(slug || '').trim().toLowerCase();
+            const fid = String(id || '').trim().toLowerCase();
+            if (fid.includes('vib26') || sl === 'vib26' || sl === 'vibranium' || n.startsWith('vibranium')) return 'vibranium-logo.png';
+            if (fid.includes('eloquentia') || sl === 'eloquentia' || n.startsWith('eloquentia')) return 'eloquentia-logo.png';
+            if (fid.includes('zeitgeist') || sl === 'zeitgeist' || n.startsWith('zeitgeist')) return 'zeitgeist-logo.png';
+            if (fid.includes('elysium') || sl === 'elysium26' || sl === 'elysium' || n.startsWith('elysium')) return 'elysium-logo.png';
             return '';
         };
 
@@ -1334,6 +1390,11 @@ const festosAuth = {
     },
 
     getCurrentFestId() {
+        // 0. Dedicated native festival APK build strictly locks scope to its compiled festival
+        if (typeof window !== 'undefined' && window.FESTOS_NATIVE_FEST && window.FESTOS_NATIVE_FEST.id) {
+            return window.FESTOS_NATIVE_FEST.id;
+        }
+
         // 1. Check URL parameters first (e.g., results.html?fest=fest_vib26... or spectator.html?fest=...)
         if (typeof window !== 'undefined' && window.location && window.location.search) {
             const params = new URLSearchParams(window.location.search);

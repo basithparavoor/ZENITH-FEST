@@ -604,136 +604,268 @@
         if (typeof window.showToast === 'function') window.showToast('Team Status CSV Downloaded!', 'success');
     };
 
+    function getTmsPdfPillStyle(tone) {
+        const map = {
+            gold:    'background:#FEF3C7; color:#92400E; border:1px solid #F59E0B;',
+            silver:  'background:#F1F5F9; color:#334155; border:1px solid #94A3B8;',
+            bronze:  'background:#FFEDD5; color:#9A3412; border:1px solid #FB923C;',
+            indigo:  'background:#EEF2FF; color:#3730A3; border:1px solid #818CF8;',
+            blue:    'background:#EFF6FF; color:#1D4ED8; border:1px solid #93C5FD;',
+            danger:  'background:#FEF2F2; color:#B91C1C; border:1px solid #FCA5A5;',
+            success: 'background:#ECFDF5; color:#065F46; border:1px solid #6EE7B7;',
+            muted:   'background:#F8FAFC; color:#475569; border:1px solid #CBD5E1;'
+        };
+        return map[tone] || map.muted;
+    }
+
+    function tmsPdfPill(text, tone = 'muted', extraCss = '') {
+        return `<span style="display:inline-block; padding:2px 6px; border-radius:4px; font-size:8px; font-weight:800; line-height:1.25; letter-spacing:0.02em; text-transform:uppercase; white-space:nowrap; ${getTmsPdfPillStyle(tone)} ${extraCss}">${esc(text)}</span>`;
+    }
+
+    function buildTmsPdfFilterBarHtml(teamName) {
+        const chips = [
+            ['Team', teamName],
+            ['Category', TMS_STATE.categoryFilter === 'all' ? 'All Categories' : TMS_STATE.categoryFilter.toUpperCase()],
+            ['Status', TMS_STATE.statusFilter === 'all' ? 'All Statuses' : TMS_STATE.statusFilter.replace(/_/g, ' ').toUpperCase()],
+            ['View', TMS_STATE.viewMode === 'participant' ? 'Participant Summary' : 'Competition Entries']
+        ];
+        if (TMS_STATE.compFilter && TMS_STATE.compFilter !== 'all') {
+            chips.push(['Competition', 'Filtered Event']);
+        }
+        if (TMS_STATE.search) {
+            chips.push(['Search', TMS_STATE.search]);
+        }
+
+        const pillsHtml = chips.map(([k, v]) =>
+            `<span style="display:inline-flex; align-items:center; gap:4px; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:4px; padding:2px 7px; font-size:8.5px; line-height:1.3;">` +
+                `<span style="font-weight:800; color:#047857; text-transform:uppercase;">${esc(k)}:</span>` +
+                `<span style="font-weight:600; color:#1E293B;">${esc(v)}</span>` +
+            `</span>`
+        ).join('');
+
+        return `
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; background:#F8FAFC; border:1px solid #E2E8F0; border-left:3px solid #10B981; border-radius:6px; padding:6px 10px; margin-bottom:10px;">
+                <span style="font-size:8px; font-weight:800; color:#64748B; text-transform:uppercase; letter-spacing:0.06em; margin-right:2px;">Report Scope:</span>
+                ${pillsHtml}
+            </div>
+        `;
+    }
+
+    function buildTmsPdfKpiHtml(s) {
+        const cards = [
+            { label: 'Squad Size', val: s.totalStudents, accent: '#0F172A', bg: '#F8FAFC', border: '#CBD5E1', valColor: '#0F172A' },
+            { label: 'Entries', val: s.totalEntries, accent: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE', valColor: '#1D4ED8' },
+            { label: 'Podium (1 / 2 / 3)', val: `${s.p1} / ${s.p2} / ${s.p3}`, accent: '#D97706', bg: '#FFFBEB', border: '#FDE68A', valColor: '#B45309', smallFont: true },
+            { label: 'No Top 3', val: s.withoutPos, accent: '#64748B', bg: '#F8FAFC', border: '#CBD5E1', valColor: '#475569' },
+            { label: '0 Events', val: s.zeroEvents, accent: '#DC2626', bg: '#FEF2F2', border: '#FECACA', valColor: '#DC2626' },
+            { label: 'Team Points', val: s.totalPoints, accent: '#059669', bg: '#ECFDF5', border: '#A7F3D0', valColor: '#047857' }
+        ];
+        return `
+            <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin-bottom:10px;">
+                ${cards.map(c => `
+                    <div style="background:${c.bg}; border:1px solid ${c.border}; border-top:3px solid ${c.accent}; border-radius:6px; padding:6px 8px; text-align:center;">
+                        <div style="font-size:8px; font-weight:800; color:#64748B; text-transform:uppercase; letter-spacing:0.05em;">${esc(c.label)}</div>
+                        <div style="font-size:${c.smallFont ? '14px' : '16px'}; font-weight:900; color:${c.valColor}; font-variant-numeric:tabular-nums; line-height:1.2; margin-top:2px;">${c.val}</div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    function estimateTmsPdfRowHeight(item) {
+        if (TMS_STATE.viewMode === 'participant') {
+            const entries = item.entries || [];
+            const nameExtra = (item.name || '').length > 22 || item.className ? 12 : 0;
+            if (entries.length === 0) return Math.max(28, 22 + nameExtra);
+            const approxLines = Math.max(1, Math.ceil(entries.reduce((acc, e) => {
+                const len = (e.compName || '').length + (e.statusLabel || '').length + 8;
+                return acc + Math.max(18, len);
+            }, 0) / 58));
+            return Math.max(30, 14 + approxLines * 17, 22 + nameExtra);
+        }
+        const compExtra = (item.compName || '').length > 26 ? 11 : 0;
+        const nameExtra = (item.name || '').length > 22 ? 11 : 0;
+        return 26 + Math.max(compExtra, nameExtra);
+    }
+
+    function paginateTmsPdfRows(rows, forPreview) {
+        if (forPreview || rows.length === 0) return [rows];
+        const pages = [];
+        let current = [];
+        let usedPx = 0;
+        let budgetPx = 445;
+
+        for (let i = 0; i < rows.length; i++) {
+            const rowH = estimateTmsPdfRowHeight(rows[i]);
+            if (current.length > 0 && usedPx + rowH > budgetPx) {
+                pages.push(current);
+                current = [];
+                usedPx = 0;
+                budgetPx = 540;
+            }
+            current.push(rows[i]);
+            usedPx += rowH;
+        }
+        if (current.length > 0) pages.push(current);
+        return pages;
+    }
+
+    function renderTmsPdfCompChips(item) {
+        if (!item.entries || item.entries.length === 0) {
+            return '<span style="color:#94A3B8; font-style:italic; font-size:8.5px;">No Competitions Assigned</span>';
+        }
+        return `<div style="display:flex; flex-wrap:wrap; gap:3px; align-items:center;">${item.entries.map(e => {
+            let tone = 'muted';
+            if (e.effectivePos === 1) tone = 'gold';
+            else if (e.effectivePos === 2) tone = 'silver';
+            else if (e.effectivePos === 3) tone = 'bronze';
+            else if (e.isPublished && e.grade && e.grade !== '-') tone = 'indigo';
+            else if (e.isAbsent) tone = 'danger';
+            else if (!e.isPublished) tone = 'blue';
+            const shortStatus = e.effectivePos >= 1 && e.effectivePos <= 3
+                ? `${e.effectivePos === 1 ? '1ST' : e.effectivePos === 2 ? '2ND' : '3RD'}${e.grade && e.grade !== '-' ? ` (${e.grade})` : ''}`
+                : e.statusLabel;
+            return `<span style="display:inline-flex; align-items:center; gap:3px; padding:1.5px 5px; border-radius:3px; font-size:8px; line-height:1.25; ${getTmsPdfPillStyle(tone)}">` +
+                `<span style="font-weight:700;">${esc(e.compName)}${e.isGroup ? ' (G)' : ''}</span>` +
+                `<span style="opacity:0.65;">&bull;</span>` +
+                `<span style="font-weight:800;">${esc(shortStatus)}</span>` +
+            `</span>`;
+        }).join('')}</div>`;
+    }
+
     function buildTMStatusPdfHtml(forPreview = false) {
         if (TMS_STATE.participantsData.length === 0) computeTMAllParticipantStatus();
         const rows = TMS_STATE.filteredRows.length > 0 ? TMS_STATE.filteredRows : getFilteredTMStatusRows();
         const s = TMS_STATE.summary;
         const teamName = getTeamName();
         const activeFid = getActiveFid();
-        const filterSubtitle = `TEAM: ${teamName} | CATEGORY: ${TMS_STATE.categoryFilter.toUpperCase()} | FILTER: ${TMS_STATE.statusFilter.toUpperCase()}`;
+        const subCaption = TMS_STATE.viewMode === 'participant'
+            ? `${teamName.toUpperCase()} &bull; Squad Participant Summary`
+            : `${teamName.toUpperCase()} &bull; Competition Entries Breakdown`;
 
-        const makeHeader = () => (typeof window.festosGetPDFHeaderHTML === 'function')
+        const makeHeader = (p, total) => (typeof window.festosGetPDFHeaderHTML === 'function')
             ? window.festosGetPDFHeaderHTML(`${teamName.toUpperCase()} &bull; PARTICIPANT STATUS REPORT`, activeFid, {
-                badge: `${rows.length} RECORDS`,
-                subtitle: filterSubtitle
+                badge: forPreview ? `${rows.length} RECORDS` : `${rows.length} RECORDS &bull; PAGE ${p}/${total}`,
+                subtitle: subCaption
             })
-            : `<div style="border-bottom:2px solid #0F172A; padding-bottom:10px; margin-bottom:14px;"><h2 style="margin:0;">${esc(teamName)} - PARTICIPANT STATUS REPORT</h2><div style="font-size:11px; color:#475569;">${esc(filterSubtitle)}</div></div>`;
+            : `<div style="border-bottom:2px solid #0F172A; padding-bottom:10px; margin-bottom:12px;"><h2 style="margin:0; font-size:18px;">${esc(teamName)} - PARTICIPANT STATUS REPORT</h2><div style="font-size:10px; color:#047857; font-weight:700;">${subCaption}</div></div>`;
 
         const makeFooter = (p, total) => (typeof window.festosGetPDFFooterHTML === 'function')
             ? window.festosGetPDFFooterHTML(p, total, `${teamName} Official Status Ledger`)
-            : `<div style="margin-top:16px; font-size:10px; color:#64748B; text-align:right;">Page ${p} of ${total}</div>`;
+            : `<div style="margin-top:14px; font-size:9px; color:#64748B; text-align:right;">Page ${p} of ${total}</div>`;
 
-        const kpisHtml = `
-            <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin-bottom:14px;">
-                <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:6px; padding:8px; text-align:center;">
-                    <div style="font-size:9px; font-weight:700; color:#64748B;">SQUAD SIZE</div>
-                    <div style="font-size:16px; font-weight:900; color:#0F172A;">${s.totalStudents}</div>
-                </div>
-                <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:6px; padding:8px; text-align:center;">
-                    <div style="font-size:9px; font-weight:700; color:#64748B;">ENTRIES</div>
-                    <div style="font-size:16px; font-weight:900; color:#2563EB;">${s.totalEntries}</div>
-                </div>
-                <div style="background:#FFFBEB; border:1px solid #FCD34D; border-radius:6px; padding:8px; text-align:center;">
-                    <div style="font-size:9px; font-weight:700; color:#92400E;">MEDALS (1/2/3)</div>
-                    <div style="font-size:14px; font-weight:900; color:#B45309;">${s.p1}/${s.p2}/${s.p3}</div>
-                </div>
-                <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:6px; padding:8px; text-align:center;">
-                    <div style="font-size:9px; font-weight:700; color:#64748B;">NO TOP 3</div>
-                    <div style="font-size:16px; font-weight:900; color:#475569;">${s.withoutPos}</div>
-                </div>
-                <div style="background:#FEF2F2; border:1px solid #FECACA; border-radius:6px; padding:8px; text-align:center;">
-                    <div style="font-size:9px; font-weight:700; color:#991B1B;">0 EVENTS</div>
-                    <div style="font-size:16px; font-weight:900; color:#DC2626;">${s.zeroEvents}</div>
-                </div>
-                <div style="background:#ECFDF5; border:1px solid #A7F3D0; border-radius:6px; padding:8px; text-align:center;">
-                    <div style="font-size:9px; font-weight:700; color:#065F46;">POINTS</div>
-                    <div style="font-size:16px; font-weight:900; color:#047857;">${s.totalPoints}</div>
-                </div>
-            </div>
-        `;
+        const filterBarHtml = buildTmsPdfFilterBarHtml(teamName);
+        const kpisHtml = buildTmsPdfKpiHtml(s);
 
         const headRow = TMS_STATE.viewMode === 'participant'
-            ? `<tr style="background:#0F172A; color:white; font-size:9px;">
-                <th style="padding:7px 5px; text-align:center; width:30px;">#</th>
-                <th style="padding:7px 6px; width:82px;">CHEST ID</th>
-                <th style="padding:7px 8px;">PARTICIPANT</th>
-                <th style="padding:7px 6px; width:90px;">CATEGORY</th>
-                <th style="padding:7px 5px; text-align:center; width:45px;">EVTS</th>
-                <th style="padding:7px 8px;">COMPETITIONS &amp; POSITIONS</th>
-                <th style="padding:7px 8px; width:130px;">STATUS</th>
-                <th style="padding:7px 6px; text-align:right; width:50px;">PTS</th>
+            ? `<tr style="background:#0F172A; color:#F8FAFC; font-size:8.5px; letter-spacing:0.04em; text-transform:uppercase; border-bottom:2px solid #10B981;">
+                <th style="padding:7px 4px; text-align:center; width:3.5%;">#</th>
+                <th style="padding:7px 6px; text-align:left; width:8.5%;">CHEST ID</th>
+                <th style="padding:7px 7px; text-align:left; width:17%;">PARTICIPANT</th>
+                <th style="padding:7px 5px; text-align:left; width:9.5%;">CATEGORY</th>
+                <th style="padding:7px 4px; text-align:center; width:4.5%;">EVTS</th>
+                <th style="padding:7px 7px; text-align:left; width:36%;">COMPETITIONS &amp; POSITIONS</th>
+                <th style="padding:7px 6px; text-align:left; width:15.5%;">STATUS</th>
+                <th style="padding:7px 6px; text-align:right; width:5.5%;">PTS</th>
                </tr>`
-            : `<tr style="background:#0F172A; color:white; font-size:9px;">
-                <th style="padding:7px 5px; text-align:center; width:30px;">#</th>
-                <th style="padding:7px 6px; width:82px;">CHEST ID</th>
-                <th style="padding:7px 8px;">PARTICIPANT</th>
-                <th style="padding:7px 8px;">COMPETITION</th>
-                <th style="padding:7px 6px; width:85px;">STAGE</th>
-                <th style="padding:7px 6px; text-align:center; width:68px;">ATTENDANCE</th>
-                <th style="padding:7px 6px; text-align:center; width:72px;">SCORE</th>
-                <th style="padding:7px 8px; width:115px;">POSITION</th>
-                <th style="padding:7px 6px; text-align:center; width:42px;">GR</th>
-                <th style="padding:7px 6px; text-align:right; width:45px;">PTS</th>
+            : `<tr style="background:#0F172A; color:#F8FAFC; font-size:8.5px; letter-spacing:0.04em; text-transform:uppercase; border-bottom:2px solid #10B981;">
+                <th style="padding:7px 4px; text-align:center; width:3.5%;">#</th>
+                <th style="padding:7px 6px; text-align:left; width:8.5%;">CHEST ID</th>
+                <th style="padding:7px 7px; text-align:left; width:17.5%;">PARTICIPANT</th>
+                <th style="padding:7px 7px; text-align:left; width:21.5%;">COMPETITION</th>
+                <th style="padding:7px 5px; text-align:left; width:9%;">STAGE</th>
+                <th style="padding:7px 4px; text-align:center; width:8.5%;">ATTENDANCE</th>
+                <th style="padding:7px 5px; text-align:center; width:8%;">SCORE</th>
+                <th style="padding:7px 6px; text-align:left; width:13.5%;">POSITION</th>
+                <th style="padding:7px 4px; text-align:center; width:4.5%;">GR</th>
+                <th style="padding:7px 6px; text-align:right; width:5.5%;">PTS</th>
                </tr>`;
 
-        const rowsPerPage = forPreview ? Math.max(rows.length, 1) : 22;
-        const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
+        const chunks = paginateTmsPdfRows(rows, forPreview);
+        const totalPages = chunks.length;
         let fullHtml = '';
+        let runningIdx = 0;
 
-        for (let page = 0; page < totalPages; page++) {
-            const slice = rows.slice(page * rowsPerPage, (page + 1) * rowsPerPage);
+        chunks.forEach((slice, page) => {
             const isLast = page === totalPages - 1;
             const bodyRows = slice.length > 0
-                ? slice.map((item, idx) => {
-                    const i = page * rowsPerPage + idx;
+                ? slice.map(item => {
+                    const i = runningIdx++;
                     const bg = i % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+                    const tdBase = `padding:6px 6px; border-bottom:1px solid #E2E8F0; vertical-align:middle; background:${bg}; word-wrap:break-word; overflow-wrap:anywhere;`;
+
                     if (TMS_STATE.viewMode === 'participant') {
-                        const compsTxt = item.entries.length > 0
-                            ? item.entries.map(e => `${e.compName}${e.isGroup ? ' (G)' : ''}: ${e.statusLabel}`).join(' | ')
-                            : 'No Competitions Assigned';
+                        const statusToneMap = {
+                            winner: 'gold',
+                            graded_no_podium: 'indigo',
+                            awaiting: 'blue',
+                            zero: 'danger',
+                            absent: 'danger'
+                        };
+                        const statusTone = statusToneMap[item.overallStatusKey] || 'muted';
                         return `
                             <tr style="page-break-inside:avoid; break-inside:avoid;">
-                                <td style="padding:6px 5px; border-bottom:1px solid #E2E8F0; text-align:center; background:${bg};">${i + 1}</td>
-                                <td style="padding:6px; border-bottom:1px solid #E2E8F0; font-family:monospace; font-weight:700; color:#4F46E5; background:${bg};">${esc(item.uniqueId)}</td>
-                                <td style="padding:6px 8px; border-bottom:1px solid #E2E8F0; font-weight:700; color:#0F172A; background:${bg};">${esc(item.name)}</td>
-                                <td style="padding:6px; border-bottom:1px solid #E2E8F0; background:${bg};">${esc(item.categoryName)}</td>
-                                <td style="padding:6px 5px; border-bottom:1px solid #E2E8F0; text-align:center; font-weight:700; background:${bg};">${item.enrolledCount}</td>
-                                <td style="padding:6px 8px; border-bottom:1px solid #E2E8F0; font-size:9.5px; background:${bg};">${esc(compsTxt)}</td>
-                                <td style="padding:6px 8px; border-bottom:1px solid #E2E8F0; font-weight:700; background:${bg};">${esc(item.overallStatusText)}</td>
-                                <td style="padding:6px; border-bottom:1px solid #E2E8F0; text-align:right; font-weight:800; color:#047857; background:${bg};">+${item.totalPts}</td>
+                                <td style="${tdBase} padding:6px 4px; text-align:center; font-weight:700; color:#64748B;">${i + 1}</td>
+                                <td style="${tdBase} font-family:'JetBrains Mono', monospace; font-weight:800; color:#4338CA; font-size:9px;">${esc(item.uniqueId)}</td>
+                                <td style="${tdBase} font-weight:700; color:#0F172A; line-height:1.25;">${esc(item.name)}${item.className ? `<div style="font-size:8px; font-weight:600; color:#64748B; margin-top:1px;">Class: ${esc(item.className)}</div>` : ''}</td>
+                                <td style="${tdBase} padding:6px 5px;">${tmsPdfPill(item.categoryName, 'muted')}</td>
+                                <td style="${tdBase} padding:6px 4px; text-align:center; font-weight:800; color:#0F172A; font-variant-numeric:tabular-nums;">${item.enrolledCount}</td>
+                                <td style="${tdBase} padding:5px 7px;">${renderTmsPdfCompChips(item)}</td>
+                                <td style="${tdBase}">${tmsPdfPill(item.overallStatusText, statusTone)}</td>
+                                <td style="${tdBase} text-align:right; font-weight:900; color:#047857; font-variant-numeric:tabular-nums;">+${item.totalPts}</td>
                             </tr>
                         `;
                     }
+
+                    const attTone = item.attendance === 'PRESENT' ? 'success' : (item.attendance === 'ABSENT' ? 'danger' : 'muted');
+                    const posText = formatPosText(item.effectivePos, item.rank, item.statusLabel);
+                    let posTone = 'blue';
+                    if (item.effectivePos === 1) posTone = 'gold';
+                    else if (item.effectivePos === 2) posTone = 'silver';
+                    else if (item.effectivePos === 3) posTone = 'bronze';
+                    else if (item.isAbsent) posTone = 'danger';
+                    else if (item.isPublished) posTone = 'muted';
+
                     return `
                         <tr style="page-break-inside:avoid; break-inside:avoid;">
-                            <td style="padding:6px 5px; border-bottom:1px solid #E2E8F0; text-align:center; background:${bg};">${i + 1}</td>
-                            <td style="padding:6px; border-bottom:1px solid #E2E8F0; font-family:monospace; font-weight:700; color:#4F46E5; background:${bg};">${esc(item.uniqueId)}</td>
-                            <td style="padding:6px 8px; border-bottom:1px solid #E2E8F0; font-weight:700; color:#0F172A; background:${bg};">${esc(item.name)}</td>
-                            <td style="padding:6px 8px; border-bottom:1px solid #E2E8F0; font-weight:600; background:${bg};">${esc(item.compName)}${item.isGroup ? ' (G)' : ''}</td>
-                            <td style="padding:6px; border-bottom:1px solid #E2E8F0; background:${bg};">${esc(item.stageName)}</td>
-                            <td style="padding:6px; border-bottom:1px solid #E2E8F0; text-align:center; background:${bg};">${esc(item.attendance)}</td>
-                            <td style="padding:6px; border-bottom:1px solid #E2E8F0; text-align:center; background:${bg};">${item.mark !== null ? `${item.mark.toFixed(2)}/${item.maxMark}` : '-'}</td>
-                            <td style="padding:6px 8px; border-bottom:1px solid #E2E8F0; font-weight:700; background:${bg};">${esc(formatPosText(item.effectivePos, item.rank, item.statusLabel))}</td>
-                            <td style="padding:6px; border-bottom:1px solid #E2E8F0; text-align:center; font-weight:700; background:${bg};">${esc(item.grade || '-')}</td>
-                            <td style="padding:6px; border-bottom:1px solid #E2E8F0; text-align:right; font-weight:800; color:#047857; background:${bg};">+${item.pts}</td>
+                            <td style="${tdBase} padding:6px 4px; text-align:center; font-weight:700; color:#64748B;">${i + 1}</td>
+                            <td style="${tdBase} font-family:'JetBrains Mono', monospace; font-weight:800; color:#4338CA; font-size:9px;">${esc(item.uniqueId)}</td>
+                            <td style="${tdBase} font-weight:700; color:#0F172A; line-height:1.25;">${esc(item.name)}<div style="font-size:8px; font-weight:600; color:#64748B; margin-top:1px;">${esc(item.categoryName)}</div></td>
+                            <td style="${tdBase} font-weight:600; color:#0F172A;">${esc(item.compName)}${item.isGroup ? ` ${tmsPdfPill('GROUP', 'indigo', 'font-size:7px; padding:1px 4px; margin-left:3px;')}` : ''}</td>
+                            <td style="${tdBase} padding:6px 5px; font-weight:600; color:#475569;">${esc(item.stageName)}</td>
+                            <td style="${tdBase} padding:6px 4px; text-align:center;">${tmsPdfPill(item.attendance, attTone)}</td>
+                            <td style="${tdBase} padding:6px 5px; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; color:#334155;">${item.mark !== null ? `${item.mark.toFixed(2)}/${item.maxMark}` : '-'}</td>
+                            <td style="${tdBase}">${tmsPdfPill(posText, posTone)}</td>
+                            <td style="${tdBase} padding:6px 4px; text-align:center;">${(item.grade && item.grade !== '-') ? tmsPdfPill(item.grade, 'indigo') : '<span style="color:#94A3B8; font-weight:700;">-</span>'}</td>
+                            <td style="${tdBase} text-align:right; font-weight:900; color:#047857; font-variant-numeric:tabular-nums;">+${item.pts}</td>
                         </tr>
                     `;
                 }).join('')
-                : '<tr><td colspan="10" style="text-align:center; padding:24px; color:#64748B;">No records matched current filters.</td></tr>';
+                : '<tr><td colspan="10" style="text-align:center; padding:28px; color:#64748B; font-weight:600;">No records matched current filters.</td></tr>';
+
+            const sheetStyle = forPreview
+                ? 'padding:20px 24px; min-width:960px; width:100%; box-sizing:border-box; background:#FFFFFF; font-family:Inter, -apple-system, sans-serif; border:1px solid #CBD5E1; border-radius:8px; box-shadow:0 8px 24px rgba(15,23,42,0.08);'
+                : 'padding:16px 22px; width:100%; min-height:705px; display:flex; flex-direction:column; box-sizing:border-box; background:#FFFFFF; font-family:Inter, -apple-system, sans-serif;';
 
             fullHtml += `
-                <div class="pdf-page" style="padding:20px 24px; width:100%; box-sizing:border-box; background:white; font-family:Inter, sans-serif;">
-                    ${makeHeader()}
-                    ${page === 0 ? kpisHtml : ''}
-                    <table style="width:100%; border-collapse:collapse; border:1px solid #CBD5E1; font-size:10px; color:#334155;">
-                        <thead>${headRow}</thead>
-                        <tbody>${bodyRows}</tbody>
-                    </table>
-                    ${makeFooter(page + 1, totalPages)}
+                <div class="pdf-page" style="${sheetStyle}">
+                    <div style="flex:0 0 auto;">
+                        ${makeHeader(page + 1, totalPages)}
+                        ${page === 0 ? `${filterBarHtml}${kpisHtml}` : ''}
+                    </div>
+                    <div style="flex:1 0 auto;">
+                        <table style="width:100%; table-layout:fixed; border-collapse:collapse; border:1px solid #CBD5E1; font-size:9.5px; color:#1E293B; border-radius:6px; overflow:hidden;">
+                            <thead>${headRow}</thead>
+                            <tbody>${bodyRows}</tbody>
+                        </table>
+                    </div>
+                    <div style="flex:0 0 auto; margin-top:auto;">
+                        ${makeFooter(page + 1, totalPages)}
+                    </div>
                 </div>
                 ${isLast ? '' : '<div class="html2pdf__page-break"></div>'}
             `;
-        }
+        });
 
         return fullHtml;
     }
