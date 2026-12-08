@@ -155,8 +155,11 @@ function getValuationStatus(comp) {
         return { isComplete: true, reason: "Valuation already completed", badgeText: "COMPLETED" };
     }
 
-    // Get present participants (checked-in with code_letter or is_present)
-    const presentList = (comp.participant_competitions || []).filter(p => p.is_present === true || (p.code_letter && p.is_present !== false));
+    // Get present participants (for group events, evaluate strictly against the single Leader per group)
+    const rawPresent = (comp.participant_competitions || []).filter(p => p.is_present === true || (p.code_letter && p.is_present !== false));
+    const presentList = (typeof window.festosFilterGroupRegistrationsForJudgement === 'function')
+        ? window.festosFilterGroupRegistrationsForJudgement(rawPresent, !!comp.is_group)
+        : (comp.is_group ? rawPresent.filter(p => p.is_leader) : rawPresent);
 
     // If no participants checked in / attended at all
     if (presentList.length === 0) {
@@ -373,7 +376,7 @@ async function loadCompetitions(stageId) {
     }
 
     let query = supabaseClient.from('competitions')
-        .select('*, categories(name), stages(id, name, stage_no), judgements(judge_id, awarded_mark, participant_id, users(username)), participant_competitions(participant_id, is_present, code_letter)');
+        .select('*, categories(name), stages(id, name, stage_no), judgements(judge_id, awarded_mark, participant_id, users(username)), participant_competitions(participant_id, is_present, code_letter, is_leader, group_id)');
 
     if (window.festosApplyFilter) {
         query = window.festosApplyFilter(query);
@@ -1189,7 +1192,7 @@ async function onScanSuccess(decodedText) {
     try {
         const { data: participant, error: pError } = await supabaseClient
             .from('participants')
-            .select('id, name')
+            .select('id, name, team_id')
             .eq('unique_id', qrId)
             .single();
 
@@ -1220,7 +1223,22 @@ async function onScanSuccess(decodedText) {
             .single();
             
         if (compData && compData.is_group && !registration.is_leader) {
-            showToast("Group Event: Please scan the Group Leader's ID to register the team.", "error");
+            let leaderHint = '';
+            try {
+                const { data: groupRows } = await supabaseClient
+                    .from('participant_competitions')
+                    .select('is_leader, group_id, participants(name, unique_id, team_id)')
+                    .eq('competition_id', activeScanCompId)
+                    .eq('is_leader', true);
+                const teamLeader = (groupRows || []).find(r =>
+                    (registration.group_id && r.group_id === registration.group_id) ||
+                    (participant.team_id && String(r.participants?.team_id) === String(participant.team_id))
+                );
+                if (teamLeader?.participants?.name) {
+                    leaderHint = ` (Leader: ${teamLeader.participants.name}${teamLeader.participants.unique_id ? ' - ' + teamLeader.participants.unique_id : ''})`;
+                }
+            } catch (_) {}
+            showToast(`Group Event: Must scan ONLY the Group Leader's QR${leaderHint}.`, "error");
             resetScanner();
             return; 
         }
@@ -1271,13 +1289,24 @@ async function onScanSuccess(decodedText) {
         }
         
         let updateQuery;
-        if (compData && compData.is_group && registration.group_id) {
-            // Group event: assign the code letter to the whole group and mark them present
+        if (compData && compData.is_group) {
+            // Group event: assign the leader's code letter to the leader AND all squad members of that group/team
+            const { data: groupPeers } = await supabaseClient
+                .from('participant_competitions')
+                .select('id, group_id, participants(team_id)')
+                .eq('competition_id', activeScanCompId);
+            const peerIds = (groupPeers || [])
+                .filter(pc =>
+                    pc.id === registration.id ||
+                    (registration.group_id && pc.group_id === registration.group_id) ||
+                    (participant.team_id && String(pc.participants?.team_id || '') === String(participant.team_id))
+                )
+                .map(pc => pc.id);
+
             updateQuery = supabaseClient
                 .from('participant_competitions')
                 .update({ is_present: true, code_letter: codeLetter })
-                .eq('competition_id', activeScanCompId)
-                .eq('group_id', registration.group_id);
+                .in('id', peerIds.length > 0 ? peerIds : [registration.id]);
         } else {
             updateQuery = supabaseClient
                 .from('participant_competitions')
@@ -1344,7 +1373,7 @@ async function loadCheckedInList(compId) {
 
     const { data, error } = await supabaseClient
         .from('participant_competitions')
-        .select('participant_id, code_letter, is_present, is_leader, participants(id, name, unique_id, teams(name))')
+        .select('participant_id, code_letter, is_present, is_leader, group_id, participants(id, name, unique_id, team_id, teams(name))')
         .eq('competition_id', compId);
 
     if (error) {
@@ -1368,17 +1397,24 @@ async function loadCheckedInList(compId) {
         }
     } catch(e) {}
 
-    const checkedIn = data.filter(d => d.is_present).sort((a, b) => {
+    const rawCheckedIn = data.filter(d => d.is_present).sort((a, b) => {
         if(a.code_letter < b.code_letter) return 1;
         if(a.code_letter > b.code_letter) return -1;
         return 0;
     });
+    const checkedIn = (comp && comp.is_group)
+        ? (typeof window.festosFilterGroupRegistrationsForJudgement === 'function'
+            ? window.festosFilterGroupRegistrationsForJudgement(rawCheckedIn, true)
+            : rawCheckedIn.filter(d => d.is_leader))
+        : rawCheckedIn;
     
     let pending = data.filter(d => !d.is_present);
     
     // --- STRICT LEADER FILTER FOR PENDING ARRIVALS ---
     if (comp && comp.is_group) {
-        pending = pending.filter(d => d.is_leader); 
+        pending = (typeof window.festosFilterGroupRegistrationsForJudgement === 'function')
+            ? window.festosFilterGroupRegistrationsForJudgement(pending, true)
+            : pending.filter(d => d.is_leader); 
     }
     
     pending = pending.sort((a, b) => (a.participants?.name || '').localeCompare(b.participants?.name || ''));
@@ -1552,7 +1588,7 @@ async function changeCompetitionState(compId, newStatus, btnElement, loadingText
         try {
             const [freshJudgementsRes, freshParticipantsRes] = await Promise.all([
                 supabaseClient.from('judgements').select('judge_id, awarded_mark, participant_id').eq('competition_id', compId),
-                supabaseClient.from('participant_competitions').select('participant_id, is_present, code_letter').eq('competition_id', compId)
+                supabaseClient.from('participant_competitions').select('participant_id, is_present, code_letter, is_leader, group_id').eq('competition_id', compId)
             ]);
 
             const freshComp = {

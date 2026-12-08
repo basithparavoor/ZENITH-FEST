@@ -851,12 +851,20 @@ async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
         const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
         const sizeLabel = limit >= 4 ? 'Large Group' : (limit >= 2 ? 'Small Group' : 'Solo');
 
-        const { data: judgements, error } = await window.db
-            .from('judgements')
-            .select('participant_id, awarded_mark, judge_id, participants(id, name, unique_id, team_id, teams(id, name)), users(username)')
-            .eq('competition_id', compId)
-            .not('participant_id', 'is', null)
-            .not('awarded_mark', 'is', null);
+        const [{ data: judgements, error }, groupEnrollRes] = await Promise.all([
+            window.db
+                .from('judgements')
+                .select('participant_id, awarded_mark, judge_id, participants(id, name, unique_id, team_id, teams(id, name)), users(username)')
+                .eq('competition_id', compId)
+                .not('participant_id', 'is', null)
+                .not('awarded_mark', 'is', null),
+            comp.is_group
+                ? window.db
+                    .from('participant_competitions')
+                    .select('participant_id, is_leader, participants(id, name, unique_id, team_id)')
+                    .eq('competition_id', compId)
+                : Promise.resolve({ data: [] })
+        ]);
 
         if (error) throw error;
         if (!judgements || judgements.length === 0) {
@@ -864,6 +872,7 @@ async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
             return showToast('No scores available to preview yet.', 'error');
         }
 
+        const groupEnrollments = groupEnrollRes?.data || [];
         const pMap = {};
         const judgeNameSet = new Set();
         judgements.forEach(j => {
@@ -871,10 +880,13 @@ async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
             const jUser = j.users?.username || 'Judge';
             judgeNameSet.add(jUser);
             if (!pMap[pid]) {
+                const resolvedLeader = (comp.is_group && typeof window.festosResolveGroupLeader === 'function')
+                    ? window.festosResolveGroupLeader(groupEnrollments, j.participants, j.participants?.team_id)
+                    : j.participants;
                 pMap[pid] = {
                     id: pid,
-                    name: j.participants?.name || 'Unknown',
-                    uniqueId: j.participants?.unique_id || '',
+                    name: resolvedLeader?.name || j.participants?.name || 'Unknown',
+                    uniqueId: resolvedLeader?.unique_id || j.participants?.unique_id || '',
                     teamName: j.participants?.teams?.name || 'Independent',
                     marks: [],
                     judgeScores: []
@@ -1149,11 +1161,19 @@ async function openEditPointsModal(compId) {
             statusEl.style.color = isPub ? '#15803D' : '#B45309';
         }
 
-        const { data: judgements, error } = await window.db
-            .from('judgements')
-            .select('id, participant_id, awarded_mark, fest_id, participants(name, unique_id, team_id, teams(name)), users(username)')
-            .eq('competition_id', compId)
-            .not('participant_id', 'is', null);
+        const [{ data: judgements, error }, groupEnrollRes] = await Promise.all([
+            window.db
+                .from('judgements')
+                .select('id, participant_id, awarded_mark, fest_id, participants(name, unique_id, team_id, teams(name)), users(username)')
+                .eq('competition_id', compId)
+                .not('participant_id', 'is', null),
+            comp?.is_group
+                ? window.db
+                    .from('participant_competitions')
+                    .select('participant_id, is_leader, participants(id, name, unique_id, team_id)')
+                    .eq('competition_id', compId)
+                : Promise.resolve({ data: [] })
+        ]);
 
         if (error) throw error;
 
@@ -1163,6 +1183,8 @@ async function openEditPointsModal(compId) {
             if (subEl) subEl.textContent = `Max Mark: ${currentEditMaxMark} • 0 Mark Entries`;
             return;
         }
+
+        const groupEnrollments = groupEnrollRes?.data || [];
 
         judgements.sort((a, b) => {
             const na = (a.participants?.name || '').toLowerCase();
@@ -1179,9 +1201,14 @@ async function openEditPointsModal(compId) {
         modalBody.innerHTML = '';
 
         judgements.forEach(j => {
-            let participantName = j.participants?.name || 'Unknown Participant';
-            if (comp && comp.is_group && !participantName.endsWith('& PARTY')) {
-                participantName += ' & PARTY';
+            const resolvedLeader = (comp && comp.is_group && typeof window.festosResolveGroupLeader === 'function')
+                ? window.festosResolveGroupLeader(groupEnrollments, j.participants, j.participants?.team_id)
+                : j.participants;
+            let participantName = resolvedLeader?.name || j.participants?.name || 'Unknown Participant';
+            if (comp && comp.is_group) {
+                participantName = (typeof window.festosFormatGroupDisplayName === 'function')
+                    ? window.festosFormatGroupDisplayName(participantName, true)
+                    : (participantName.endsWith('& PARTY') ? participantName : `${participantName} & PARTY`);
             }
             const uniqueId = j.participants?.unique_id || '';
             const teamName = j.participants?.teams?.name || 'Independent';

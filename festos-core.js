@@ -6719,8 +6719,79 @@ async function festosMarkPermitCheckedIn(permitId, codeLetter) {
     return permits;
 }
 
+// =========================================================================
+// 7. GROUP EVENT LEADER & "& PARTY" DISPLAY HELPERS
+// =========================================================================
+
+/** Format participant name for group competitions cleanly as "<LEADER> & PARTY". */
+function festosFormatGroupDisplayName(rawName, isGroup) {
+    const clean = String(rawName || '').trim().replace(/\s*&\s*party$/i, '').trim();
+    if (!clean) return isGroup ? 'Leader & PARTY' : 'Unknown';
+    if (!isGroup) return clean;
+    return `${clean} & PARTY`;
+}
+
+/** Resolve the designated group leader from a squad/enrollment list. */
+function festosResolveGroupLeader(squadList, fallbackParticipant = null, targetTeamId = null) {
+    const list = Array.isArray(squadList) ? squadList : [];
+    const scoped = targetTeamId != null && targetTeamId !== ''
+        ? list.filter(pc => String(pc?.participants?.team_id ?? pc?.team_id ?? '') === String(targetTeamId))
+        : list;
+    const pool = scoped.length > 0 ? scoped : list;
+    const leaderRow = pool.find(pc => !!pc?.is_leader) || pool[0] || null;
+    const participantObj = leaderRow?.participants || (leaderRow && leaderRow.name ? leaderRow : null) || fallbackParticipant || null;
+    return participantObj;
+}
+
+/**
+ * Filter group competition check-ins/registrations so only one entry per group
+ * (the designated Leader, or legacy fallback if no leader marked) is shown for judging/status.
+ */
+function festosFilterGroupRegistrationsForJudgement(registrations, isGroupEvent) {
+    const list = Array.isArray(registrations) ? registrations : [];
+    if (!isGroupEvent) return list;
+
+    const leadersOnly = list.filter(r => !!r?.is_leader);
+    const byGroup = new Map();
+
+    // First prefer explicit group leaders per group/code
+    const getGroupKey = (r) => {
+        if (r?.group_id) return `GRP:${r.group_id}`;
+        const tId = r?.participants?.team_id ?? r?.team_id;
+        if (tId) return `TEAM:${tId}`;
+        if (r?.code_letter) return `CODE:${String(r.code_letter).trim().toUpperCase()}`;
+        return `PID:${r?.participant_id || r?.id || Math.random()}`;
+    };
+
+    // Pass 1: register explicit leaders (keep unique by group key AND avoid duplicate code letters)
+    const seenCodes = new Set();
+    leadersOnly.forEach(r => {
+        const key = getGroupKey(r);
+        const code = r?.code_letter ? String(r.code_letter).trim().toUpperCase() : '';
+        if (!byGroup.has(key)) {
+            byGroup.set(key, r);
+            if (code) seenCodes.add(code);
+        }
+    });
+
+    // Pass 2: for legacy groups with no is_leader=true row at all, keep only the first row per group/code
+    list.forEach(r => {
+        const key = getGroupKey(r);
+        const code = r?.code_letter ? String(r.code_letter).trim().toUpperCase() : '';
+        if (!byGroup.has(key) && (!code || !seenCodes.has(code))) {
+            byGroup.set(key, r);
+            if (code) seenCodes.add(code);
+        }
+    });
+
+    return Array.from(byGroup.values());
+}
+
 // Expose on window object
 if (typeof window !== 'undefined') {
+    window.festosFormatGroupDisplayName = festosFormatGroupDisplayName;
+    window.festosResolveGroupLeader = festosResolveGroupLeader;
+    window.festosFilterGroupRegistrationsForJudgement = festosFilterGroupRegistrationsForJudgement;
     window.festosGetConflictPermits = festosGetConflictPermits;
     window.festosSaveConflictPermits = festosSaveConflictPermits;
     window.festosIssueConflictPermit = festosIssueConflictPermit;

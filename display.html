@@ -6,7 +6,7 @@
     <title>Live Display</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.7.0"></script>
+<script src="festos-core.js?v=4.9.0"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script>
@@ -721,12 +721,19 @@
                         ? (allCompEnrollments || [])
                             .filter(pc => String(pc.competition_id) === cId && String(pc.participants?.team_id) === String(teamId))
                             .map(pc => ({ name: pc.participants?.name, is_leader: !!pc.is_leader }))
+                            .sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0))
                         : [];
+                    const leaderObj = teamGroupMembers.find(m => m.is_leader) || teamGroupMembers[0];
+                    const groupDispName = isGroup
+                        ? (typeof window.festosFormatGroupDisplayName === 'function'
+                            ? window.festosFormatGroupDisplayName(leaderObj?.name || entry.participant.name, true)
+                            : `${String(leaderObj?.name || entry.participant.name).replace(/\s*&\s*party$/i, '').trim()} & PARTY`)
+                        : entry.participant.name;
 
                     compPodium.push({
                         rank: currentRank,
                         densePos: currentDensePos,
-                        name: isGroup && teamGroupMembers.length > 0 ? `${teamName} SQUAD` : entry.participant.name,
+                        name: groupDispName,
                         team: teamName,
                         is_group: isGroup,
                         members: teamGroupMembers
@@ -1152,17 +1159,24 @@
                         }
 
                         if (inTopThree) {
-                            // Collect ALL participants in this group from this team
+                            // Collect ALL participants in this group from this team (leader first)
                             const teamGroupMembers = isGroup
                                 ? (allCompEnrollments || [])
                                     .filter(pc => String(pc.competition_id) === String(compId) && String(pc.participants?.team_id) === String(teamId))
                                     .map(pc => ({ name: pc.participants?.name, is_leader: !!pc.is_leader }))
+                                    .sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0))
                                 : [];
+                            const leaderObj = teamGroupMembers.find(m => m.is_leader) || teamGroupMembers[0];
+                            const groupDispName = isGroup
+                                ? (typeof window.festosFormatGroupDisplayName === 'function'
+                                    ? window.festosFormatGroupDisplayName(leaderObj?.name || entry.participant.name, true)
+                                    : `${String(leaderObj?.name || entry.participant.name).replace(/\s*&\s*party$/i, '').trim()} & PARTY`)
+                                : entry.participant.name;
 
                             compPodium.push({ 
                                 rank: currentRank, 
                                 densePos: currentDensePos,
-                                name: isGroup && teamGroupMembers.length > 0 ? `${teamName} SQUAD` : entry.participant.name, 
+                                name: groupDispName, 
                                 team: teamName,
                                 is_group: isGroup,
                                 members: teamGroupMembers

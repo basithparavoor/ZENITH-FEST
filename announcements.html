@@ -14,7 +14,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.7.0"></script>
+<script src="festos-core.js?v=4.9.0"></script>
     
     <!-- jsPDF & AutoTable for PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2589,18 +2589,25 @@ function calculateResults(judgements, savedAwards) {
 
         computedResults[compId] = scoredRows.map(entry => {
             const teamName = allTeams.find(t => t.id === entry.participant.team_id)?.name || 'IND';
-            entry.participant.teams = { name: teamName };
+            const pcList = compData.comp_data.participant_competitions || [];
+            const participantClone = { ...entry.participant, teams: { name: teamName } };
 
-            if (compData.comp_data.is_group && !entry.participant.name.endsWith('& PARTY')) {
-                entry.participant.name += ' & PARTY';
+            if (compData.comp_data.is_group) {
+                const resolvedLeader = (typeof window.festosResolveGroupLeader === 'function')
+                    ? window.festosResolveGroupLeader(pcList, participantClone, participantClone.team_id)
+                    : (pcList.find(pc => pc.is_leader && String(pc.participants?.team_id || '') === String(participantClone.team_id || ''))?.participants || participantClone);
+                const rawLeaderName = resolvedLeader?.name || participantClone.name;
+                participantClone.name = (typeof window.festosFormatGroupDisplayName === 'function')
+                    ? window.festosFormatGroupDisplayName(rawLeaderName, true)
+                    : `${String(rawLeaderName).replace(/\s*&\s*party$/i, '').trim()} & PARTY`;
             }
 
-            const savedRecord = savedAwards ? savedAwards.find(sa => sa.competition_id === compId && sa.participant_id === entry.participant.id) : null;
+            const savedRecord = savedAwards ? savedAwards.find(sa => sa.competition_id === compId && sa.participant_id === participantClone.id) : null;
             const posVal = entry.effectivePos || entry.rank;
             return {
                 position: posVal,
                 inTopThree: !!entry.inTopThree,
-                participant: entry.participant,
+                participant: participantClone,
                 mark: Number(entry.score || 0).toFixed(2),
                 grade: entry.grade,
                 points: entry.totalPts,

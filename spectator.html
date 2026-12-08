@@ -7,7 +7,7 @@
     <!-- Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.7.0"></script>
+<script src="festos-core.js?v=4.9.0"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
@@ -1075,19 +1075,28 @@
                 const teamName = teamObj?.name || 'INDEPENDENT';
 
                 let squadMembers = [];
-                if (comp.is_group && data.p.team_id) {
-                    squadMembers = compEnrollments
-                        .filter(e => e.participants && e.participants.team_id === data.p.team_id)
-                        .map(e => ({
-                            name: e.participants.name,
-                            unique_id: e.participants.unique_id,
-                            is_leader: e.is_leader
-                        }));
+                let displayName = data.p.name;
+                if (comp.is_group) {
+                    if (data.p.team_id) {
+                        squadMembers = compEnrollments
+                            .filter(e => e.participants && e.participants.team_id === data.p.team_id)
+                            .map(e => ({
+                                name: e.participants.name,
+                                unique_id: e.participants.unique_id,
+                                is_leader: !!e.is_leader
+                            }))
+                            .sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0));
+                    }
+                    const leaderObj = squadMembers.find(m => m.is_leader) || squadMembers[0];
+                    const baseName = leaderObj?.name || data.p.name;
+                    displayName = (typeof window.festosFormatGroupDisplayName === 'function')
+                        ? window.festosFormatGroupDisplayName(baseName, true)
+                        : `${String(baseName || '').replace(/\s*&\s*party$/i, '').trim()} & PARTY`;
                 }
 
                 return {
                     avg,
-                    name: data.p.name,
+                    name: displayName,
                     teamId: data.p.team_id,
                     team: teamName,
                     allMembers: squadMembers

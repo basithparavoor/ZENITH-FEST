@@ -9,7 +9,7 @@
     <!-- Supabase JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.7.0"></script>
+<script src="festos-core.js?v=4.9.0"></script>
     
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -4738,8 +4738,29 @@
                     }
                 });
 
-                // Capture only top 3 positions (handling all ties in 1st, 2nd, 3rd)
-                competitionResults[compId] = participantsArr.filter(p => (p.effectivePos <= 3 || p.densePos <= 3 || p.position <= 3));
+                // Format Group Event entries cleanly as "<LEADER NAME> & PARTY" and capture Top 3 positions
+                const isGroupComp = !!(compData.comp_data?.is_group);
+                const squadList = competitionParticipantsMap[compId] || [];
+                const formattedArr = participantsArr.map(entry => {
+                    if (!isGroupComp || !entry.participant) return entry;
+                    const resolvedLeader = (typeof window.festosResolveGroupLeader === 'function')
+                        ? window.festosResolveGroupLeader(squadList, entry.participant, entry.participant.team_id)
+                        : (squadList.find(pc => pc.is_leader && String(pc.participants?.team_id || '') === String(entry.participant.team_id || ''))?.participants || entry.participant);
+                    const leaderName = resolvedLeader?.name || entry.participant.name;
+                    const displayName = (typeof window.festosFormatGroupDisplayName === 'function')
+                        ? window.festosFormatGroupDisplayName(leaderName, true)
+                        : `${String(leaderName).replace(/\s*&\s*party$/i, '').trim()} & PARTY`;
+                    return {
+                        ...entry,
+                        participant: {
+                            ...entry.participant,
+                            name: displayName,
+                            photo_url: resolvedLeader?.photo_url || entry.participant.photo_url
+                        }
+                    };
+                });
+
+                competitionResults[compId] = formattedArr.filter(p => (p.effectivePos <= 3 || p.densePos <= 3 || p.position <= 3));
             }
         }
 
@@ -4931,7 +4952,7 @@
             (publishedCompetitions || []).forEach(comp => {
                 const results = competitionResults[comp.id] || [];
                 results.forEach(res => {
-                    const participant = res.participants || {};
+                    const participant = res.participant || res.participants || {};
                     if (String(participant.team_id) === String(teamId)) {
                         const pos = res.effectivePos || res.densePos || res.position || 0;
                         if (pos === 1) goldCount++;
@@ -4942,7 +4963,7 @@
                             compName: comp.name,
                             pos: pos,
                             participantName: participant.name || 'Participant',
-                            mark: res.awarded_mark
+                            mark: res.score ?? res.awarded_mark
                         });
                     }
                 });
@@ -4999,8 +5020,9 @@
                 const latestComp = publishedCompetitions[publishedCompetitions.length - 1];
                 const results = competitionResults[latestComp.id] || [];
                 const winner = results.find(r => (r.effectivePos === 1 || r.densePos === 1 || r.position === 1));
-                const winnerName = winner?.participants?.name;
-                const teamName = winner?.participants?.team_id ? allTeams.find(t => String(t.id) === String(winner.participants.team_id))?.name : null;
+                const winnerObj = winner?.participant || winner?.participants;
+                const winnerName = winnerObj?.name;
+                const teamName = winnerObj?.team_id ? allTeams.find(t => String(t.id) === String(winnerObj.team_id))?.name : null;
 
                 let txt = `${latestComp.name} Results Published!`;
                 if (winnerName) {
@@ -5304,7 +5326,10 @@
                     // Check for squad roster (for group events or team entries)
                     let squadChipsHtml = '';
                     if (comp.is_group) {
-                        const teamMembers = squadData.filter(s => s.participants?.team_id === entry.participant.team_id);
+                        const teamMembers = squadData
+                            .filter(s => s.participants?.team_id === entry.participant.team_id)
+                            .slice()
+                            .sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0));
                         if (teamMembers.length > 0) {
                             squadChipsHtml = `<div class="squad-chips-wrap">` + teamMembers.map(m => `
                                 <span class="squad-chip ${m.is_leader ? 'leader' : ''}">

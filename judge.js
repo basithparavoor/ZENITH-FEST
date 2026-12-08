@@ -473,7 +473,12 @@ async function openEvaluation(compId) {
             .not('participant_id', 'is', null)
     ]);
 
-    const registrations = regsResult.data;
+    const compObj = globalJudgeComps.find(c => String(c.id) === String(compId));
+    const isGroupEvent = !!(compObj?.is_group || (regsResult.data || [])[0]?.competitions?.is_group);
+    const rawRegistrations = regsResult.data || [];
+    const registrations = (typeof window.festosFilterGroupRegistrationsForJudgement === 'function')
+        ? window.festosFilterGroupRegistrationsForJudgement(rawRegistrations, isGroupEvent)
+        : (isGroupEvent ? rawRegistrations.filter(r => r.is_leader) : rawRegistrations);
     const error = regsResult.error;
 
     const existingMarksMap = new Map();
@@ -511,7 +516,7 @@ async function openEvaluation(compId) {
         let roleBadge = '';
         if (isGroupEvent) {
             roleBadge = reg.is_leader 
-                ? `<span style="background: var(--primary-light); color: var(--primary); font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block;">Leader</span>`
+                ? `<span style="background: var(--primary-light); color: var(--primary); font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block;">★ Leader &amp; Party</span>`
                 : `<span style="background: #E2E8F0; color: #475569; font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block;">Party</span>`;
         }
 
@@ -567,14 +572,20 @@ async function syncEvaluationParticipants(manual = false) {
     if (!currentCompId) return;
 
     try {
-        const { data: registrations, error } = await supabaseClient
+        const { data: rawRegistrations, error } = await supabaseClient
             .from('participant_competitions')
             .select('participant_id, code_letter, is_leader, group_id, competitions(is_group)')
             .eq('competition_id', currentCompId)
             .eq('is_present', true)
             .order('code_letter', { ascending: true });
 
-        if (error || !registrations) return;
+        if (error || !rawRegistrations) return;
+
+        const compObj = globalJudgeComps.find(c => String(c.id) === String(currentCompId));
+        const isGroupEvent = !!(compObj?.is_group || rawRegistrations[0]?.competitions?.is_group);
+        const registrations = (typeof window.festosFilterGroupRegistrationsForJudgement === 'function')
+            ? window.festosFilterGroupRegistrationsForJudgement(rawRegistrations, isGroupEvent)
+            : (isGroupEvent ? rawRegistrations.filter(r => r.is_leader) : rawRegistrations);
 
         const container = document.getElementById('participants-container');
         if (!container) return;
@@ -594,11 +605,11 @@ async function syncEvaluationParticipants(manual = false) {
                     container.innerHTML = '';
                 }
 
-                const isGroupEvent = reg.competitions?.is_group;
+                const regIsGroup = reg.competitions?.is_group;
                 let roleBadge = '';
-                if (isGroupEvent) {
+                if (regIsGroup) {
                     roleBadge = reg.is_leader 
-                        ? `<span style="background: var(--primary-light); color: var(--primary); font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block;">Leader</span>`
+                        ? `<span style="background: var(--primary-light); color: var(--primary); font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block;">★ Leader &amp; Party</span>`
                         : `<span style="background: #E2E8F0; color: #475569; font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; display: inline-block;">Party</span>`;
                 }
 

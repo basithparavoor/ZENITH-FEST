@@ -529,6 +529,12 @@ async function fetchAllData(forceFresh = false, isBackgroundSync = false) {
             const b2 = document.getElementById('btn-bulk-remove');
             if (b1) b1.disabled = true;
             if (b2) b2.disabled = true;
+            const btnAddMember = document.getElementById('btn-add-member');
+            if (btnAddMember) {
+                btnAddMember.disabled = true;
+                btnAddMember.innerHTML = `<i class="fa-solid fa-lock"></i> REGISTRATION LOCKED`;
+                btnAddMember.style.opacity = '0.6';
+            }
         }
 
         // 3. Process Class System & Categories & Participants
@@ -923,6 +929,10 @@ function renderStudents() {
         const badgeClass = enrollCount > 0 ? 'badge-info' : 'badge-warning';
         const photoSrc = student.photo_url ? student.photo_url : 'data:image/svg+xml;charset=UTF-8,%3Csvg xmlns="http://www.w3.org/2000/svg" width="150" height="150"%3E%3Crect width="100%25" height="100%25" fill="%23E5E7EB"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold" fill="%236B7280"%3EPHOTO%3C/text%3E%3C/svg%3E';
 
+        const actionCellHtml = !isAssignmentLocked
+            ? `<button type="button" class="btn btn-outline" style="padding: 0.4rem 0.75rem; min-height: 36px; font-size: 0.78rem; border-color: var(--primary); color: var(--primary);" onclick="openEditMemberModal('${student.id}')" title="Edit participant details"><i class="fa-solid fa-pen-to-square"></i> EDIT</button>`
+            : `<span class="badge badge-gray" title="Registration locked"><i class="fa-solid fa-lock"></i> LOCKED</span>`;
+
         tbody.innerHTML += `
             <tr>
                 <td data-label="STUDENT NAME" style="display: flex; align-items: center; gap: 0.85rem; justify-content: flex-start; text-align: left;">
@@ -938,12 +948,13 @@ function renderStudents() {
                 <td data-label="EVENTS ENROLLED">
                     <span class="badge ${badgeClass}" onclick="viewStudentEvents('${student.id}')" title="Click to view enrolled events">${enrollCount} ${enrollCount === 1 ? 'EVENT' : 'EVENTS'} <i class="fa-solid fa-arrow-up-right-from-square" style="margin-left: 4px;"></i></span>
                 </td>
+                <td data-label="ACTIONS" style="text-align: right;">${actionCellHtml}</td>
             </tr>
         `;
     });
 
     if (matchedCount === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2.5rem; color: var(--text-muted); font-weight: 600;"><i class="fa-solid fa-user-slash" style="font-size: 1.75rem; color: #CBD5E1; display: block; margin-bottom: 0.5rem;"></i>No students found matching current filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2.5rem; color: var(--text-muted); font-weight: 600;"><i class="fa-solid fa-user-slash" style="font-size: 1.75rem; color: #CBD5E1; display: block; margin-bottom: 0.5rem;"></i>No students found matching current filters.</td></tr>`;
     }
 }
 
@@ -1075,31 +1086,36 @@ window.validateTMDobAndClass = function() {
 };
 window.validateTMDob = window.validateTMDobAndClass;
 
-function openAddMemberModal() {
-    if (isAssignmentLocked) return showToast("Registration is locked by Admin.", "error");
+function buildMemberModalHtml(student = null) {
+    // Common/General category is NOT for students! Filter out is_general (keep student's existing category if matched)
+    const studentCategories = globalCategories.filter(c => !c.is_general || (student && String(c.id) === String(student.category_id)));
+    const selectedCatId = student ? String(student.category_id || '') : '';
+    const catOpts = studentCategories.map(c => `<option value="${c.id}" ${String(c.id) === selectedCatId ? 'selected' : ''}>${c.name}</option>`).join('');
+    const defaultSvg = 'data:image/svg+xml;charset=UTF-8,%3Csvg xmlns="http://www.w3.org/2000/svg" width="150" height="150"%3E%3Crect width="100%25" height="100%25" fill="%23EEF2FF"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold" fill="%236366F1"%3EPHOTO%3C/text%3E%3C/svg%3E';
+    const pPhoto = (student && student.photo_url) ? student.photo_url : defaultSvg;
 
-    // Common/General category is NOT for students! Filter out is_general
-    const studentCategories = globalCategories.filter(c => !c.is_general);
-    let catOpts = studentCategories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-    const pPhoto = 'data:image/svg+xml;charset=UTF-8,%3Csvg xmlns="http://www.w3.org/2000/svg" width="150" height="150"%3E%3Crect width="100%25" height="100%25" fill="%23EEF2FF"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold" fill="%236366F1"%3EPHOTO%3C/text%3E%3C/svg%3E';
-    
-    // Class Dropdown markup if Class System is enabled
     let classDropdownHtml = '';
     const isClassActive = !!(window.tmClassSystem?.enabled && window.tmClassSystem.classes?.length > 0);
     if (isClassActive) {
         const isMandatory = !!window.tmClassSystem.mandatory;
+        const selectedCls = student ? String(student.class_name || '') : '';
+        const clsList = window.tmClassSystem.classes.slice();
+        if (selectedCls && !clsList.includes(selectedCls)) clsList.push(selectedCls);
         classDropdownHtml = `
             <div class="form-group" style="flex: 1; min-width: 130px; margin-bottom: 1rem;">
                 <label style="font-size: 0.8rem; font-weight: 800; color: var(--text-muted); margin-bottom: 0.5rem; display: block;">CLASS / GRADE ${isMandatory ? '<span style="color: var(--danger);">*</span>' : '<span style="font-size:0.7rem; font-weight:500;">(OPTIONAL)</span>'}</label>
                 <select id="partClass" onchange="window.validateTMDobAndClass()" style="width: 100%; padding: 1rem 1.25rem; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: var(--input-bg); outline: none; font-weight: 700;">
                     <option value="">-- SELECT CLASS --</option>
-                    ${window.tmClassSystem.classes.map(cls => `<option value="${cls}">${cls}</option>`).join('')}
+                    ${clsList.map(cls => `<option value="${escapeHtml(cls)}" ${cls === selectedCls ? 'selected' : ''}>${escapeHtml(cls)}</option>`).join('')}
                 </select>
             </div>
         `;
     }
 
-    const modalHtml = `
+    const safeName = student ? escapeHtml(student.name || '') : '';
+    const safeDob = student && student.dob ? String(student.dob).split('T')[0] : '';
+
+    return `
         <style>
             .part-modal-grid { display: grid; grid-template-columns: 150px 1fr; gap: 2rem; align-items: start; }
             @media (max-width: 600px) { .part-modal-grid { grid-template-columns: 1fr; gap: 1rem; text-align: center; } }
@@ -1110,7 +1126,7 @@ function openAddMemberModal() {
         
         <div class="part-modal-grid">
             <div class="photo-preview-container">
-                <img id="partPhotoPreview" src="${pPhoto}" alt="Participant Photo">
+                <img id="partPhotoPreview" src="${pPhoto}" crossorigin="anonymous" alt="Participant Photo">
                 <input type="file" id="partPhoto" accept="image/png, image/jpeg, image/webp" onchange="triggerCropper(this)" style="display: none;">
                 <div class="photo-actions">
                     <button type="button" class="btn btn-primary" onclick="document.getElementById('partPhoto').click()" title="Upload New Photo"><i class="fa-solid fa-upload"></i> NEW</button>
@@ -1119,9 +1135,10 @@ function openAddMemberModal() {
             </div>
 
             <div class="form-fields" style="text-align: left;">
+                ${student ? `<div style="font-size: 0.76rem; font-weight: 800; color: var(--primary); font-family: monospace; margin-bottom: 0.65rem;">ID: ${escapeHtml(student.unique_id || '')}</div>` : ''}
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label style="font-size: 0.8rem; font-weight: 800; color: var(--text-muted); margin-bottom: 0.5rem; display: block;">FULL NAME <span style="color: var(--danger);">*</span></label>
-                    <input type="text" id="partName" placeholder="E.G. JOHN DOE" style="width: 100%; padding: 1rem 1.25rem; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: var(--input-bg); outline: none; font-weight: 700;">
+                    <input type="text" id="partName" value="${safeName}" placeholder="E.G. JOHN DOE" style="width: 100%; padding: 1rem 1.25rem; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: var(--input-bg); outline: none; font-weight: 700;">
                 </div>
                 
                 <div style="display:flex; gap:1rem; flex-wrap: wrap;">
@@ -1134,7 +1151,7 @@ function openAddMemberModal() {
 
                     <div class="form-group" style="flex: 1; min-width: 130px; margin-bottom: 1rem;">
                         <label style="font-size: 0.8rem; font-weight: 800; color: var(--text-muted); margin-bottom: 0.5rem; display: block;">DATE OF BIRTH</label>
-                        <input type="date" id="partDob" onchange="window.validateTMDobAndClass()" style="width: 100%; padding: 1rem 1.25rem; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: var(--input-bg); outline: none; font-weight: 700; text-transform: none;">
+                        <input type="date" id="partDob" value="${safeDob}" onchange="window.validateTMDobAndClass()" style="width: 100%; padding: 1rem 1.25rem; border-radius: var(--radius-md); border: 1.5px solid var(--border); background: var(--input-bg); outline: none; font-weight: 700; text-transform: none;">
                     </div>
                 </div>
                 
@@ -1143,14 +1160,34 @@ function openAddMemberModal() {
             </div>
         </div>
     `;
-
-    openModal('REGISTER NEW STUDENT', modalHtml, saveNewMember);
 }
 
+function openAddMemberModal() {
+    if (isAssignmentLocked) return showToast("Registration is locked by Admin.", "error");
+    openModal('REGISTER NEW STUDENT', buildMemberModalHtml(null), () => saveMemberRecord(null));
+}
+
+function openEditMemberModal(studentId) {
+    if (isAssignmentLocked) return showToast("Registration is locked by Admin.", "error");
+    const student = (globalStudents || []).find(s => String(s.id) === String(studentId));
+    if (!student) return showToast('Participant details not found.', 'error');
+
+    openModal('EDIT PARTICIPANT', buildMemberModalHtml(student), () => saveMemberRecord(student.id));
+    setTimeout(() => {
+        if (typeof window.validateTMDobAndClass === 'function') window.validateTMDobAndClass();
+    }, 30);
+}
+window.openAddMemberModal = openAddMemberModal;
+window.openEditMemberModal = openEditMemberModal;
+
 async function saveNewMember() {
+    return saveMemberRecord(null);
+}
+
+async function saveMemberRecord(editStudentId = null) {
     if (isAssignmentLocked) return showToast("Registration is locked.", "error");
 
-    const name = document.getElementById('partName').value;
+    const name = document.getElementById('partName').value.trim();
     const category_id = document.getElementById('partCategory').value;
     const dob = document.getElementById('partDob').value || null;
     const classVal = document.getElementById('partClass') ? document.getElementById('partClass').value : '';
@@ -1158,15 +1195,12 @@ async function saveNewMember() {
     if (window.tmClassSystem?.enabled && window.tmClassSystem?.mandatory && !classVal) {
         return showToast("Class / Grade selection is mandatory!", "error");
     }
+    if (!name) return showToast('Name is required', 'error');
 
-    const unique_id = `${Math.floor(100000 + Math.random() * 900000)}`;
-    
-    if(!name) return showToast('Name is required', 'error');
-    
     setLoading('modalSaveBtn', true);
-    
+
     try {
-        let photo_url = undefined; 
+        let photo_url = undefined;
 
         try {
             const blob = await getParticipantPhotoBlobHelper();
@@ -1189,50 +1223,88 @@ async function saveNewMember() {
             showToast("Notice: Photo upload issue: " + (photoErr.message || photoErr), "warning");
         }
 
-        const payload = { 
-            name, 
-            category_id, 
-            dob, 
-            unique_id, 
-            team_id: myTeamId, 
-            class_name: classVal || null 
+        const isEdit = !!editStudentId;
+        const payload = {
+            name,
+            category_id,
+            dob,
+            class_name: classVal || null
         };
+        if (!isEdit) {
+            payload.unique_id = `${Math.floor(100000 + Math.random() * 900000)}`;
+            payload.team_id = myTeamId;
+        }
         if (photo_url) payload.photo_url = photo_url;
 
-        const finalPayload = window.festosWithFest ? window.festosWithFest(payload) : payload;
-        let { data: insertedData, error } = await supabaseClient.from('participants').insert([finalPayload]).select();
-        
-        if (error && error.message && error.message.includes('class_name')) {
-            delete finalPayload.class_name;
-            const retry = await supabaseClient.from('participants').insert([finalPayload]).select();
-            if (retry.error) throw retry.error;
-            const savedId = retry.data?.[0]?.id;
-            if (savedId && window.festosSaveSetting) {
+        let savedId = editStudentId || null;
+
+        if (isEdit) {
+            const updatePayload = { ...payload };
+            let { data: updatedData, error } = await supabaseClient
+                .from('participants')
+                .update(updatePayload)
+                .eq('id', editStudentId)
+                .eq('team_id', myTeamId)
+                .select();
+
+            if (error && error.message && error.message.includes('class_name')) {
+                delete updatePayload.class_name;
+                const retry = await supabaseClient
+                    .from('participants')
+                    .update(updatePayload)
+                    .eq('id', editStudentId)
+                    .eq('team_id', myTeamId)
+                    .select();
+                if (retry.error) throw retry.error;
+                savedId = retry.data?.[0]?.id || editStudentId;
+            } else if (error) {
+                throw error;
+            } else {
+                savedId = updatedData?.[0]?.id || editStudentId;
+            }
+
+            if (savedId && window.festosSaveSetting && document.getElementById('partClass')) {
                 const map = (await window.festosGetSetting('participant_classes')) || {};
-                map[savedId] = classVal;
+                if (classVal) map[savedId] = classVal;
+                else delete map[savedId];
                 await window.festosSaveSetting('participant_classes', map);
             }
-        } else if (error) {
-            throw error;
+            showToast('Participant updated successfully!', 'success');
         } else {
-            const savedId = insertedData?.[0]?.id;
-            if (savedId && classVal && window.festosSaveSetting) {
-                const map = (await window.festosGetSetting('participant_classes')) || {};
-                map[savedId] = classVal;
-                await window.festosSaveSetting('participant_classes', map);
+            const finalPayload = window.festosWithFest ? window.festosWithFest(payload) : payload;
+            let { data: insertedData, error } = await supabaseClient.from('participants').insert([finalPayload]).select();
+
+            if (error && error.message && error.message.includes('class_name')) {
+                delete finalPayload.class_name;
+                const retry = await supabaseClient.from('participants').insert([finalPayload]).select();
+                if (retry.error) throw retry.error;
+                savedId = retry.data?.[0]?.id;
+                if (savedId && window.festosSaveSetting) {
+                    const map = (await window.festosGetSetting('participant_classes')) || {};
+                    map[savedId] = classVal;
+                    await window.festosSaveSetting('participant_classes', map);
+                }
+            } else if (error) {
+                throw error;
+            } else {
+                savedId = insertedData?.[0]?.id;
+                if (savedId && classVal && window.festosSaveSetting) {
+                    const map = (await window.festosGetSetting('participant_classes')) || {};
+                    map[savedId] = classVal;
+                    await window.festosSaveSetting('participant_classes', map);
+                }
             }
+            showToast('Student added successfully!', 'success');
         }
-        
-        showToast('Student added successfully!', 'success');
-        
-        if(currentCropper) { currentCropper.destroy(); currentCropper = null; }
-        closeModal(); 
+
+        if (currentCropper) { currentCropper.destroy(); currentCropper = null; }
+        closeModal();
         await fetchAllData();
-        
-    } catch(e) { 
-        showToast(e.message, 'error'); 
-    } finally { 
-        setLoading('modalSaveBtn', false); 
+
+    } catch (e) {
+        showToast(e.message, 'error');
+    } finally {
+        setLoading('modalSaveBtn', false);
     }
 }
 
@@ -1821,7 +1893,9 @@ function renderBulkAssignmentTable() {
     const eligibleStudents = globalStudents.filter(student => isStudentEligibleForComp(student, comp));
     const enrolledData = globalAssignments.filter(a => String(a.competition_id) === String(compId));
 
-    document.getElementById('bulk-comp-info').innerHTML = `<i class="fa-solid fa-users"></i> ${comp.name} <span style="color: var(--text-muted); font-size: 0.8rem; margin-left: 10px;">(Max ${comp.max_participants} per team)</span>`;
+    document.getElementById('bulk-comp-info').innerHTML = comp.is_group
+        ? `<i class="fa-solid fa-crown" style="color:var(--primary);"></i> ${comp.name} <span style="color: var(--primary); font-size: 0.8rem; font-weight:700; margin-left: 8px;">(Group Event: Mark 1 Leader Compulsory &amp; select all participants • Max ${comp.max_participants})</span>`
+        : `<i class="fa-solid fa-users"></i> ${comp.name} <span style="color: var(--text-muted); font-size: 0.8rem; margin-left: 10px;">(Max ${comp.max_participants} per team)</span>`;
 
    if (eligibleStudents.length === 0) {
         // Adjusted colspan from 5 to 6 for the new Category column
@@ -1839,10 +1913,10 @@ function renderBulkAssignmentTable() {
         if (comp.is_group) {
             if (isAssigned) {
                 leaderCellHtml = assignmentRecord.is_leader 
-                    ? '<span class="badge" style="background:var(--primary); color:white;">LEADER</span>' 
-                    : '<span class="badge" style="background:#E2E8F0; color:#475569;">PARTY</span>';
+                    ? '<span class="badge" style="background:var(--primary); color:white;">★ LEADER</span>' 
+                    : `<div style="display:flex; align-items:center; gap:6px; justify-content:flex-end;"><span class="badge" style="background:#E2E8F0; color:#475569;">PARTY</span><button type="button" class="btn btn-outline" style="padding:2px 8px; min-height:auto; font-size:0.7rem;" onclick="tmSetGroupLeader('${compId}', '${student.id}', true)">Make Leader</button></div>`;
             } else {
-                leaderCellHtml = `<label style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--text-muted); display:flex; align-items:center; gap:0.25rem; justify-content:center;"><input type="radio" name="tm_leader" value="${student.id}" style="width:18px; height:18px; accent-color: var(--primary);"> Set Leader</label>`;
+                leaderCellHtml = `<label style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--primary); display:flex; align-items:center; gap:0.25rem; justify-content:center;"><input type="radio" name="tm_leader" value="${student.id}" style="width:18px; height:18px; accent-color: var(--primary);" onchange="const cb=this.closest('tr')?.querySelector('.bulk-row-cb'); if(cb) cb.checked=true;"> Set Leader</label>`;
             }
         }
 
@@ -1917,13 +1991,22 @@ async function executeBulkAction(action) {
                 }
             }
 
+            const existingCompAssigns = globalAssignments.filter(a => String(a.competition_id) === String(compId));
+            const existingGroupId = existingCompAssigns.find(a => a.group_id)?.group_id || null;
+            const hasExistingLeader = existingCompAssigns.some(a => a.is_leader);
+
             const inserts = [];
-            const groupId = comp.is_group ? `GRP_${compId}_${myTeamId}_${Date.now()}` : null;
+            const groupId = comp.is_group ? (existingGroupId || `GRP_${compId}_${myTeamId}_${Date.now()}`) : null;
             
             let leaderId = null;
             if (comp.is_group) {
                 const leaderRadio = document.querySelector('input[name="tm_leader"]:checked');
-                if (leaderRadio) leaderId = leaderRadio.value;
+                if (leaderRadio && newIds.some(id => String(id) === String(leaderRadio.value))) {
+                    leaderId = leaderRadio.value;
+                }
+                if (!hasExistingLeader && !leaderId) {
+                    throw new Error('Group Event: Please mark 1 Group Leader (compulsory) among the selected participants.');
+                }
             }
 
             newIds.forEach(pId => {
@@ -1931,7 +2014,7 @@ async function executeBulkAction(action) {
                     participant_id: pId,
                     competition_id: compId,
                     group_id: groupId,
-                    is_leader: comp.is_group ? (pId == leaderId) : false // Loose equality
+                    is_leader: comp.is_group ? (leaderId ? (pId == leaderId) : false) : false
                 });
             });
 
@@ -3558,6 +3641,7 @@ function renderAssignOverview() {
         // Fetch enrolled and sort so Leader is always first
         let enrolled = globalAssignments.filter(a => String(a.competition_id) === String(comp.id));
         enrolled.sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0));
+        const hasLeaderMarked = enrolled.some(a => a.is_leader);
         
         let studentsHtml = '';
         if (enrolled.length === 0) {
@@ -3572,13 +3656,19 @@ function renderAssignOverview() {
                 const sId = student ? student.id : a.participant_id;
                 
                 let leaderBadge = '';
-                if (comp.is_group && index === 0) {
-                    // Automatically label the first item as the leader
-                    leaderBadge = `<span class="leader-box">LEADER</span>`;
+                if (comp.is_group) {
+                    if (a.is_leader) {
+                        leaderBadge = `<span class="leader-box">★ LEADER</span>`;
+                    } else {
+                        leaderBadge = `<button type="button" class="btn btn-outline" style="padding:1px 7px; min-height:auto; font-size:0.65rem;" onclick="tmSetGroupLeader('${comp.id}', '${sId}', false)">Make Leader</button>`;
+                    }
+                    if (!hasLeaderMarked && index === 0) {
+                        leaderBadge = `<span class="badge" style="background:#FEE2E2; color:#DC2626; font-size:0.62rem;">NO LEADER</span> ` + leaderBadge;
+                    }
                 }
                 
                 // Add draggable properties if it's a group event
-                const dragProps = comp.is_group 
+                const dragProps = comp.is_group && student
                     ? `draggable="true" class="draggable-item" data-comp-id="${comp.id}" data-student-id="${student.id}" ondragstart="handleDragStart(event, '${comp.id}', '${student.id}')" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, '${comp.id}', '${student.id}')" ondragend="handleDragEnd(event)"` 
                     : '';
 
@@ -3689,6 +3779,26 @@ window.handleDrop = async function(e, targetCompId, targetStudentId) {
     }
 };
 
+window.tmSetGroupLeader = async function(compId, newLeaderId, refreshBulk = false) {
+    let myEnrolled = globalAssignments.filter(a => String(a.competition_id) === String(compId));
+    if (myEnrolled.length === 0) return;
+
+    myEnrolled.forEach(a => { a.is_leader = (String(a.participant_id) === String(newLeaderId)); });
+    if (typeof renderAssignOverview === 'function') renderAssignOverview();
+    if (refreshBulk && typeof renderBulkAssignTable === 'function') renderBulkAssignTable();
+
+    try {
+        await Promise.all(myEnrolled.map(a =>
+            supabaseClient.from('participant_competitions')
+                .update({ is_leader: a.is_leader })
+                .eq('id', a.id)
+        ));
+        showToast('Group Leader updated!', 'success');
+    } catch (err) {
+        showToast('Error updating leader: ' + err.message, 'error');
+    }
+};
+
 // --- PERFORMANCE OPTIMIZED QUICK REMOVE ---
 window.quickRemoveStudent = async function(compId, studentId) {
     if (isAssignmentLocked) return showToast("Registration is locked.", "error");
@@ -3697,6 +3807,7 @@ window.quickRemoveStudent = async function(compId, studentId) {
         try {
             // Optimistic UI Update: Remove from local memory instantly
             const recordIndex = globalAssignments.findIndex(a => String(a.competition_id) === String(compId) && String(a.participant_id) === String(studentId));
+            let promotedId = null;
             if (recordIndex > -1) {
                 // If we remove the leader, transfer leadership to the next person automatically
                 const wasLeader = globalAssignments[recordIndex].is_leader;
@@ -3704,7 +3815,10 @@ window.quickRemoveStudent = async function(compId, studentId) {
                 
                 if (wasLeader) {
                     const remaining = globalAssignments.filter(a => String(a.competition_id) === String(compId));
-                    if (remaining.length > 0) remaining[0].is_leader = true;
+                    if (remaining.length > 0) {
+                        remaining[0].is_leader = true;
+                        promotedId = remaining[0].id;
+                    }
                 }
             }
             
@@ -3717,6 +3831,9 @@ window.quickRemoveStudent = async function(compId, studentId) {
                 .eq('participant_id', studentId);
                 
             if (error) throw error;
+            if (promotedId) {
+                await supabaseClient.from('participant_competitions').update({ is_leader: true }).eq('id', promotedId);
+            }
             showToast("Student removed.", "success");
             
         } catch(e) {
@@ -3758,20 +3875,25 @@ window.openQuickAddModal = function(compId) {
     window.tempSlotsLeft = window.tempCompLimit - enrolledIds.length;
     window.tempCompId = compId;
     window.tempIsGroup = comp.is_group;
+    window.tempSelectedLeaderId = null;
 
     openModal(`ADD TO ${comp.name}`, `
-        <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); margin-bottom: 1rem;">
-            REMAINING CAPACITY: <span id="qa-slots-left" style="color: var(--primary); font-size: 1rem;">${window.tempCompLimit > 100 ? 'UNLIMITED' : window.tempSlotsLeft}</span>
+        <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.75rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <span>REMAINING CAPACITY: <span id="qa-slots-left" style="color: var(--primary); font-size: 1rem;">${window.tempCompLimit > 100 ? 'UNLIMITED' : window.tempSlotsLeft}</span></span>
+            ${comp.is_group ? `<span style="font-size:0.75rem; color:var(--primary); background:var(--primary-light); padding:3px 8px; border-radius:6px;"><i class="fa-solid fa-crown"></i> Add all squad participants &amp; mark 1 Leader</span>` : ''}
         </div>
         
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
             <div style="border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); overflow: hidden; display: flex; flex-direction: column;">
-                <div style="padding: 0.75rem; background: var(--bg-main); font-size: 0.8rem; font-weight: 800; border-bottom: 1px solid var(--border);">AVAILABLE STUDENTS</div>
+                <div style="padding: 0.6rem 0.75rem; background: var(--bg-main); font-size: 0.8rem; font-weight: 800; border-bottom: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+                    <span>AVAILABLE STUDENTS</span>
+                    <button type="button" class="btn btn-outline" style="min-height:auto; padding:2px 8px; font-size:0.7rem;" onclick="qaAddAll()"><i class="fa-solid fa-check-double"></i> Add All</button>
+                </div>
                 <div id="qa-available-list" style="height: 280px; overflow-y: auto; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;"></div>
             </div>
             
             <div style="border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); overflow: hidden; display: flex; flex-direction: column;">
-                <div style="padding: 0.75rem; background: var(--bg-main); font-size: 0.8rem; font-weight: 800; border-bottom: 1px solid var(--border); color: var(--primary);">SELECTED (DRAG TO REORDER)</div>
+                <div style="padding: 0.75rem; background: var(--bg-main); font-size: 0.8rem; font-weight: 800; border-bottom: 1px solid var(--border); color: var(--primary);">${comp.is_group ? 'SELECTED (MARK LEADER)' : 'SELECTED PARTICIPANTS'}</div>
                 <div id="qa-selected-list" style="height: 280px; overflow-y: auto; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;"></div>
             </div>
         </div>
@@ -3782,10 +3904,13 @@ window.openQuickAddModal = function(compId) {
         try {
             const existingGroup = globalAssignments.filter(a => String(a.competition_id) === String(window.tempCompId));
             const isGroup = window.tempIsGroup;
-            const groupId = isGroup ? (existingGroup.length > 0 ? existingGroup[0].group_id : `GRP_${window.tempCompId}_${myTeamId}_${Date.now()}`) : null;
+            const groupId = isGroup ? (existingGroup.find(a => a.group_id)?.group_id || `GRP_${window.tempCompId}_${myTeamId}_${Date.now()}`) : null;
             
-            // If a leader already exists in the enrolled data, DO NOT assign a new leader.
+            // If a leader already exists in the enrolled data, keep it; otherwise enforce compulsory leader selection
             const hasExistingLeader = existingGroup.some(a => a.is_leader);
+            if (isGroup && !hasExistingLeader && !window.tempSelectedLeaderId) {
+                throw new Error("Group Event: Please mark 1 participant as the Group Leader (compulsory).");
+            }
 
             // Student Category Limit Validation
             if (!isGroup && typeof festosGetCategoryLimitConfig === 'function') {
@@ -3808,11 +3933,11 @@ window.openQuickAddModal = function(compId) {
                 }
             }
 
-            const payload = window.tempSelectedStudents.map((s, index) => ({
+            const payload = window.tempSelectedStudents.map(s => ({
                 participant_id: s.id,
                 competition_id: window.tempCompId,
                 group_id: groupId,
-                is_leader: isGroup && !hasExistingLeader && index === 0
+                is_leader: isGroup && !hasExistingLeader && String(s.id) === String(window.tempSelectedLeaderId)
             }));
 
             const withFestPayload = window.festosWithFest ? window.festosWithFest(payload) : payload;
@@ -3859,23 +3984,46 @@ window.renderQAUI = function() {
     `).join('') || '<div style="font-size:0.75rem; color:var(--text-muted); text-align:center; padding:1rem; font-weight:600;">No available students left</div>';
 
     // Check if the current competition already has a leader
-    const existingGroup = globalAssignments.filter(a => a.competition_id === window.tempCompId);
+    const existingGroup = globalAssignments.filter(a => String(a.competition_id) === String(window.tempCompId));
     const hasExistingLeader = existingGroup.some(a => a.is_leader);
 
+    if (window.tempIsGroup && !hasExistingLeader) {
+        if (!window.tempSelectedLeaderId || !window.tempSelectedStudents.some(s => String(s.id) === String(window.tempSelectedLeaderId))) {
+            window.tempSelectedLeaderId = window.tempSelectedStudents[0]?.id || null;
+        }
+    }
+
     selList.innerHTML = window.tempSelectedStudents.map((s, index) => {
-        const isLeader = window.tempIsGroup && !hasExistingLeader && index === 0;
-        const leaderBadge = isLeader ? '<span class="leader-box" style="margin-left:6px; font-size:0.55rem;">LEADER</span>' : '';
+        const isLeader = window.tempIsGroup && !hasExistingLeader && String(s.id) === String(window.tempSelectedLeaderId);
+        const leaderBadge = isLeader
+            ? '<span class="leader-box" style="margin-left:6px; font-size:0.55rem;">★ LEADER</span>'
+            : (window.tempIsGroup && !hasExistingLeader ? `<button type="button" class="btn btn-outline" style="margin-left:6px; min-height:auto; padding:1px 6px; font-size:0.65rem;" onclick="qaSetLeader('${s.id}')">Set Leader</button>` : '');
         const dragIcon = window.tempIsGroup && !hasExistingLeader ? `<i class="fa-solid fa-grip-vertical" style="color: #CBD5E1; margin-right: 4px;"></i>` : '';
         
         return `
-        <div class="qa-draggable" draggable="${window.tempIsGroup && !hasExistingLeader}" data-id="${s.id}" ondragstart="qaDragStart(event, '${s.id}')" ondragover="qaDragOver(event)" ondrop="qaDrop(event, '${s.id}')" ondragend="qaDragEnd(event)" style="background: white; padding: 0.5rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--primary); cursor: ${window.tempIsGroup && !hasExistingLeader ? 'grab' : 'default'}; box-shadow: var(--shadow-sm);">
+        <div class="qa-draggable" draggable="${window.tempIsGroup && !hasExistingLeader}" data-id="${s.id}" ondragstart="qaDragStart(event, '${s.id}')" ondragover="qaDragOver(event)" ondrop="qaDrop(event, '${s.id}')" ondragend="qaDragEnd(event)" style="background: white; padding: 0.5rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid ${isLeader ? 'var(--primary)' : 'var(--border)'}; cursor: ${window.tempIsGroup && !hasExistingLeader ? 'grab' : 'default'}; box-shadow: var(--shadow-sm);">
             <div>
-                <div style="font-size: 0.8rem; font-weight: 700;">${dragIcon}${s.name} ${leaderBadge}</div>
+                <div style="font-size: 0.8rem; font-weight: 700; display:flex; align-items:center; flex-wrap:wrap; gap:3px;">${dragIcon}${s.name} ${leaderBadge}</div>
                 <div style="font-size: 0.7rem; color: var(--text-muted); font-family: monospace;">${s.unique_id} <span style="background:var(--bg-main); color:var(--text-main); padding: 1px 4px; border-radius:4px; margin-left:4px; border: 1px solid var(--border);">${s.categories?.name || 'GEN'}</span></div>
             </div>
             <button class="btn btn-outline" style="min-height: auto; padding: 0.3rem 0.6rem; font-size: 0.75rem; border-color: var(--danger); color: var(--danger);" onclick="qaRemove('${s.id}')"><i class="fa-solid fa-minus"></i></button>
         </div>
     `}).join('') || '<div style="font-size:0.75rem; color:var(--text-muted); text-align:center; padding:1rem; font-weight:600;">No students selected</div>';
+};
+
+window.qaSetLeader = function(id) {
+    window.tempSelectedLeaderId = id;
+    renderQAUI();
+};
+
+window.qaAddAll = function() {
+    let slotsLeft = window.tempSlotsLeft - window.tempSelectedStudents.length;
+    if (slotsLeft <= 0 || window.tempAvailableStudents.length === 0) return;
+    const toTake = Math.min(slotsLeft, window.tempAvailableStudents.length);
+    const added = window.tempAvailableStudents.splice(0, toTake);
+    window.tempSelectedStudents.push(...added);
+    renderQAUI();
+};
 
 window.qaAdd = function(id) {
     const slotsLeft = window.tempSlotsLeft - window.tempSelectedStudents.length;
@@ -3933,7 +4081,6 @@ window.openBulkBadgeModalTM = function() {
         openBulkBadgeModal('all');
     }
 };
-}
 
 // =========================================================================
 // TEAM PARTICIPANT RESULTS ENGINE (STANDINGS, SCORECARDS, MEDALS & POINTS)
@@ -4545,9 +4692,20 @@ window.filterAndRenderResults = function() {
                 const catName = comp.categories?.name || 'GENERAL';
                 const stageName = comp.stages?.name || 'STAGE 1';
 
-                const partNames = item.participants.map(p => 
-                    `<span style="font-weight: 600;">${escapeHtml(p.student.name)}</span> <span style="font-family: monospace; color: var(--text-muted); font-size: 0.8rem;">(${escapeHtml(p.student.unique_id)})${p.isLeader ? ' ★' : ''}</span>`
-                ).join(', ');
+                let partNames = '';
+                if (comp.is_group && item.participants.length > 0) {
+                    const leaderObj = item.participants.find(p => p.isLeader) || item.participants[0];
+                    const others = item.participants.filter(p => p !== leaderObj);
+                    const leaderDisp = (typeof window.festosFormatGroupDisplayName === 'function')
+                        ? window.festosFormatGroupDisplayName(leaderObj.student.name, true)
+                        : `${leaderObj.student.name} & PARTY`;
+                    partNames = `<span style="font-weight: 800; color: var(--primary);">★ ${escapeHtml(leaderDisp)}</span>`
+                        + (others.length > 0 ? `<div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">Squad: ${others.map(o => escapeHtml(o.student.name)).join(', ')}</div>` : '');
+                } else {
+                    partNames = item.participants.map(p => 
+                        `<span style="font-weight: 600;">${escapeHtml(p.student.name)}</span> <span style="font-family: monospace; color: var(--text-muted); font-size: 0.8rem;">(${escapeHtml(p.student.unique_id)})${p.isLeader ? ' ★' : ''}</span>`
+                    ).join(', ');
+                }
 
                 let rankBadge = '';
                 if (item.result) {
@@ -4631,14 +4789,23 @@ window.openCompResultsModal = async function(compId) {
     if (modal) modal.classList.add('show');
 
     try {
-        const { data: judgements, error } = await supabaseClient
-            .from('judgements')
-            .select('awarded_mark, participant_id, participants(id, name, unique_id, team_id, teams(name))')
-            .eq('competition_id', compId)
-            .not('awarded_mark', 'is', null)
-            .not('participant_id', 'is', null);
+        const [{ data: judgements, error }, groupEnrollRes] = await Promise.all([
+            supabaseClient
+                .from('judgements')
+                .select('awarded_mark, participant_id, participants(id, name, unique_id, team_id, teams(name))')
+                .eq('competition_id', compId)
+                .not('awarded_mark', 'is', null)
+                .not('participant_id', 'is', null),
+            comp.is_group
+                ? supabaseClient
+                    .from('participant_competitions')
+                    .select('participant_id, is_leader, participants(id, name, unique_id, team_id)')
+                    .eq('competition_id', compId)
+                : Promise.resolve({ data: [] })
+        ]);
 
         if (error) throw error;
+        const groupEnrollments = groupEnrollRes?.data || [];
 
         if (!judgements || judgements.length === 0) {
             if (winnersEl) {
@@ -4700,6 +4867,13 @@ window.openCompResultsModal = async function(compId) {
                 : '';
 
             const teamName = entry.participant?.teams?.name || 'Independent';
+            const resolvedLeader = (comp.is_group && typeof window.festosResolveGroupLeader === 'function')
+                ? window.festosResolveGroupLeader(groupEnrollments, entry.participant, entry.participant?.team_id)
+                : entry.participant;
+            const rawDispName = resolvedLeader?.name || entry.participant?.name || 'Contestant';
+            const finalDispName = comp.is_group
+                ? (typeof window.festosFormatGroupDisplayName === 'function' ? window.festosFormatGroupDisplayName(rawDispName, true) : `${rawDispName} & PARTY`)
+                : rawDispName;
 
             standingsHtml += `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; background: ${isOurTeam ? 'var(--primary-light)' : 'var(--bg-main)'}; border-radius: var(--radius-md); border: 1px solid ${isOurTeam ? 'var(--primary-ring)' : 'var(--border)'}; flex-wrap: wrap; gap: 0.75rem;">
@@ -4707,7 +4881,7 @@ window.openCompResultsModal = async function(compId) {
                         <div style="font-size: 1.25rem;">${rankIcon}</div>
                         <div>
                             <div style="font-weight: 800; font-size: 1rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                                ${escapeHtml(entry.participant?.name || 'Contestant')}
+                                ${escapeHtml(finalDispName)}
                                 <span style="font-family: monospace; font-size: 0.82rem; color: var(--text-muted); font-weight: 700;">${escapeHtml(entry.participant?.unique_id || '')}</span>
                                 ${ourTeamBadge}
                             </div>
