@@ -94,10 +94,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof festosDomains !== 'undefined' && typeof festosDomains.resolveCurrentFest === 'function') {
             const fest = await festosDomains.resolveCurrentFest();
             const hasScopedCustom = fest && fest.id && (localStorage.getItem(`festos_branding_cache_${fest.id}`) || localStorage.getItem(`festos_cfg_system_branding_${fest.id}`));
-            if (fest && !hasScopedCustom && typeof festosBranding !== 'undefined' && typeof festosBranding.apply === 'function') {
+            const alreadyApplied = typeof window !== 'undefined' && window.systemBranding && fest && window.systemBranding._fest_id === fest.id;
+            if (fest && !hasScopedCustom && !alreadyApplied && typeof festosBranding !== 'undefined' && typeof festosBranding.apply === 'function') {
                 festosBranding.apply({
                     fest_name: fest.name,
                     fest_logo: fest.logo,
+                    display_mode: (fest.logo && !fest.logo.includes('festos-logo.svg')) ? 'both' : 'name',
                     theme_color: fest.theme_color,
                     _fest_id: fest.id
                 });

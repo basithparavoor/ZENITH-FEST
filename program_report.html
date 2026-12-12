@@ -8,7 +8,7 @@
     
     <!-- External Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="festos-core.js?v=4.4.3"></script>
+    <script src="festos-core.js?v=4.9.3"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -925,6 +925,68 @@
         // ==========================================
         // HIGH-PRECISION MASTER PDF EXPORT ENGINE
         // ==========================================
+        function buildVerticalMatrixHeaderImg(label, widthPx, heightPx) {
+            const scale = 3;
+            const canvas = document.createElement('canvas');
+            canvas.width = widthPx * scale;
+            canvas.height = heightPx * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(scale, scale);
+            ctx.clearRect(0, 0, widthPx, heightPx);
+
+            ctx.save();
+            ctx.translate(widthPx / 2, heightPx - 7);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#1E293B';
+            ctx.font = '700 9px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            const maxLen = heightPx - 14;
+            const cleanText = String(label || '').trim().toUpperCase();
+            const words = cleanText.split(/\s+/).filter(Boolean);
+            const lines = [];
+            let cur = '';
+            for (const w of words) {
+                const candidate = cur ? (cur + ' ' + w) : w;
+                if (ctx.measureText(candidate).width <= maxLen) {
+                    cur = candidate;
+                } else {
+                    if (cur) lines.push(cur);
+                    cur = w;
+                }
+            }
+            if (cur) lines.push(cur);
+            if (lines.length === 0) lines.push('');
+
+            const finalLines = lines.slice(0, 2);
+            if (lines.length > 2) {
+                let second = finalLines[1];
+                while (second.length > 2 && ctx.measureText(second + '...').width > maxLen) {
+                    second = second.slice(0, -1);
+                }
+                finalLines[1] = second + '...';
+            }
+            for (let i = 0; i < finalLines.length; i++) {
+                if (ctx.measureText(finalLines[i]).width > maxLen) {
+                    let s = finalLines[i];
+                    while (s.length > 2 && ctx.measureText(s + '...').width > maxLen) {
+                        s = s.slice(0, -1);
+                    }
+                    finalLines[i] = s + '...';
+                }
+            }
+
+            if (finalLines.length === 1) {
+                ctx.fillText(finalLines[0], 0, 0);
+            } else {
+                ctx.fillText(finalLines[0], 0, -5);
+                ctx.fillText(finalLines[1], 0, 5);
+            }
+            ctx.restore();
+            return canvas.toDataURL('image/png');
+        }
+
         async function exportPDF() {
             if (filteredData.length === 0) return alert('No data to export.');
             
@@ -942,9 +1004,10 @@
                 if (currentReportView === 'matrix') {
                     // ====================================================
                     // MATRIX VIEW PDF (A4 LANDSCAPE: 1120px virtual canvas)
-                    // Strict Pagination: Max 10 Comps per page, 14 Rows per page
+                    // Pagination: Up to 20 Comps per sheet, 14 Rows per page
+                    // Ordered Row Batch Outer -> Event Sheets Inner so all events stay adjacent per student group
                     // ====================================================
-                    const MAX_COMPS_PER_PAGE = 10;
+                    const MAX_COMPS_PER_PAGE = 20;
                     const ROWS_PER_PAGE = 14;
                     const cats = [...new Set(filteredData.map(d => d.categoryName))].sort();
 
@@ -963,15 +1026,13 @@
                         const participants = Object.values(partMap).sort((a,b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name));
                         if (participants.length === 0 || comps.length === 0) return;
 
-                        // Horizontal competition chunking
                         const totalCompChunks = Math.ceil(comps.length / MAX_COMPS_PER_PAGE);
-                        for (let cChunk = 0; cChunk < totalCompChunks; cChunk++) {
-                            const compSubset = comps.slice(cChunk * MAX_COMPS_PER_PAGE, (cChunk + 1) * MAX_COMPS_PER_PAGE);
-                            
-                            // Vertical row chunking
-                            const totalRowChunks = Math.ceil(participants.length / ROWS_PER_PAGE);
-                            for (let rChunk = 0; rChunk < totalRowChunks; rChunk++) {
-                                const partSubset = participants.slice(rChunk * ROWS_PER_PAGE, (rChunk + 1) * ROWS_PER_PAGE);
+                        const totalRowChunks = Math.ceil(participants.length / ROWS_PER_PAGE);
+
+                        for (let rChunk = 0; rChunk < totalRowChunks; rChunk++) {
+                            const partSubset = participants.slice(rChunk * ROWS_PER_PAGE, (rChunk + 1) * ROWS_PER_PAGE);
+                            for (let cChunk = 0; cChunk < totalCompChunks; cChunk++) {
+                                const compSubset = comps.slice(cChunk * MAX_COMPS_PER_PAGE, (cChunk + 1) * MAX_COMPS_PER_PAGE);
                                 pagesToRender.push({
                                     cat,
                                     comps: compSubset,
@@ -994,6 +1055,7 @@
                     }
 
                     const totalPages = pagesToRender.length;
+                    const headerImgCache = new Map();
                     let fullHtml = '';
 
                     pagesToRender.forEach((page, pIdx) => {
@@ -1004,7 +1066,9 @@
                         if (page.totalCompChunks > 1) {
                             const startC = page.compChunkIndex * MAX_COMPS_PER_PAGE + 1;
                             const endC = startC + page.comps.length - 1;
-                            compSetBadge = ` &bull; EVENTS ${startC}-${endC} OF ${page.totalCategoryComps}`;
+                            compSetBadge = ` &bull; EVENTS ${startC}-${endC} OF ${page.totalCategoryComps} (SHEET ${page.compChunkIndex + 1}/${page.totalCompChunks})`;
+                        } else {
+                            compSetBadge = ` &bull; ALL ${page.totalCategoryComps} EVENTS`;
                         }
 
                         const pageHeaderHtml = (typeof window.festosGetPDFHeaderHTML === 'function')
@@ -1015,17 +1079,26 @@
                             : `<div style="padding-bottom:10px; border-bottom:2px solid #3B82F6; margin-bottom:15px;"><h2 style="margin:0; font-size:16px;">${reportTitleText} - ${page.cat}</h2></div>`;
 
                         const pageFooterHtml = (typeof window.festosGetPDFFooterHTML === 'function')
-                            ? window.festosGetPDFFooterHTML(pageNum, totalPages, `Category: ${page.cat}`)
+                            ? window.festosGetPDFFooterHTML(pageNum, totalPages, `Category: ${page.cat}${page.totalCompChunks > 1 ? ` (Sheet ${page.compChunkIndex + 1}/${page.totalCompChunks})` : ''}`)
                             : `<div style="margin-top:15px; font-size:9px; color:#94A3B8;">Page ${pageNum} of ${totalPages}</div>`;
 
-                        const compColWidth = Math.max(58, Math.min(100, Math.floor(580 / Math.max(1, page.comps.length))));
-                        const compThs = page.comps.map(c => `
-                            <th style="height: 95px; width: ${compColWidth}px; min-width: ${compColWidth}px; max-width: ${compColWidth}px; vertical-align: bottom; padding: 6px 2px; background: #F8FAFC; text-align: center; border: 1px solid #CBD5E1;">
-                                <div style="writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; white-space: nowrap; max-height: 85px; font-size: 10px; font-weight: 700; color: #1E293B; letter-spacing: 0.03em;">
-                                    ${c}
-                                </div>
-                            </th>
-                        `).join('');
+                        // Available table width at 1120px canvas with 12px horizontal padding = 1096px
+                        // Left fixed columns: 26 + 98 + 60 + 170 = 354px -> 742px left for competition columns
+                        const compHeaderHeight = 132;
+                        const compColWidth = Math.max(35, Math.min(64, Math.floor(740 / Math.max(1, page.comps.length))));
+                        const compThs = page.comps.map(c => {
+                            const cacheKey = `${compColWidth}x${compHeaderHeight}:${c}`;
+                            let headerDataUrl = headerImgCache.get(cacheKey);
+                            if (!headerDataUrl) {
+                                headerDataUrl = buildVerticalMatrixHeaderImg(c, compColWidth, compHeaderHeight);
+                                headerImgCache.set(cacheKey, headerDataUrl);
+                            }
+                            return `
+                                <th style="height: ${compHeaderHeight}px; width: ${compColWidth}px; min-width: ${compColWidth}px; max-width: ${compColWidth}px; vertical-align: bottom; padding: 0; background: #F8FAFC; text-align: center; border: 1px solid #CBD5E1; overflow: hidden;">
+                                    <img src="${headerDataUrl}" alt="${c}" style="width: ${compColWidth}px; height: ${compHeaderHeight}px; display: block; margin: 0 auto;" />
+                                </th>
+                            `;
+                        }).join('');
 
                         const rowsHtml = page.participants.map((p, idx) => {
                             const sNo = page.rowStartIdx + idx + 1;
@@ -1033,32 +1106,32 @@
                             const compTds = page.comps.map(c => {
                                 const isEnrolled = p.enrolled.has(c);
                                 const mark = isEnrolled 
-                                    ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; background:#EEF2FF; color:#4F46E5; border-radius:50%; font-size:11px; font-weight:800; border:1px solid #C7D2FE;">&#10003;</span>` 
+                                    ? `<span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; background:#EEF2FF; color:#4F46E5; border-radius:50%; font-size:10px; font-weight:800; border:1px solid #C7D2FE;">&#10003;</span>` 
                                     : '';
-                                return `<td style="padding: 4px; text-align: center; border: 1px solid #CBD5E1; background: ${bg}; width: ${compColWidth}px;">${mark}</td>`;
+                                return `<td style="padding: 3px 2px; text-align: center; border: 1px solid #CBD5E1; background: ${bg}; width: ${compColWidth}px;">${mark}</td>`;
                             }).join('');
 
                             return `
-                                <tr style="height: 27px;">
-                                    <td style="padding: 4px 6px; text-align: center; font-size: 10px; font-weight: 600; color: #64748B; border: 1px solid #CBD5E1; background: ${bg}; width: 34px;">${sNo}</td>
-                                    <td style="padding: 4px 8px; font-size: 10px; font-weight: 600; color: #1E293B; border: 1px solid #CBD5E1; background: ${bg}; width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.team}</td>
-                                    <td style="padding: 4px 6px; font-size: 10px; font-family: monospace; font-weight: 600; color: #475569; border: 1px solid #CBD5E1; background: ${bg}; width: 85px; text-align: center;">${p.id}</td>
-                                    <td style="padding: 4px 8px; font-size: 11px; font-weight: 700; color: #0F172A; border: 1px solid #CBD5E1; background: ${bg}; width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.name}</td>
+                                <tr style="height: 26px;">
+                                    <td style="padding: 3px 4px; text-align: center; font-size: 9.5px; font-weight: 600; color: #64748B; border: 1px solid #CBD5E1; background: ${bg}; width: 26px;">${sNo}</td>
+                                    <td style="padding: 3px 5px; font-size: 9px; font-weight: 600; color: #1E293B; border: 1px solid #CBD5E1; background: ${bg}; width: 98px; white-space: normal; word-break: break-word; line-height: 1.15;">${p.team}</td>
+                                    <td style="padding: 3px 4px; font-size: 9px; font-family: monospace; font-weight: 600; color: #475569; border: 1px solid #CBD5E1; background: ${bg}; width: 60px; text-align: center;">${p.id}</td>
+                                    <td style="padding: 3px 6px; font-size: 9.5px; font-weight: 700; color: #0F172A; border: 1px solid #CBD5E1; background: ${bg}; width: 170px; white-space: normal; word-break: break-word; line-height: 1.15;">${p.name}</td>
                                     ${compTds}
                                 </tr>
                             `;
                         }).join('');
 
                         fullHtml += `
-                            <div class="pdf-page" style="page-break-inside: avoid; break-inside: avoid; width: 100%; box-sizing: border-box; padding: 12px 14px; background: white;">
+                            <div class="pdf-page" style="page-break-inside: avoid; break-inside: avoid; width: 100%; box-sizing: border-box; padding: 10px 12px; background: white;">
                                 ${pageHeaderHtml}
                                 <table style="width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid #CBD5E1;">
                                     <thead>
                                         <tr style="background: #F1F5F9;">
-                                            <th style="padding: 6px; font-size: 10px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 34px; text-align: center;">#</th>
-                                            <th style="padding: 6px 8px; font-size: 10px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 140px; text-align: left;">TEAM</th>
-                                            <th style="padding: 6px; font-size: 10px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 85px; text-align: center;">ID</th>
-                                            <th style="padding: 6px 8px; font-size: 10px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 180px; text-align: left;">PARTICIPANT NAME</th>
+                                            <th style="padding: 5px 4px; font-size: 9.5px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 26px; text-align: center;">#</th>
+                                            <th style="padding: 5px 5px; font-size: 9.5px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 98px; text-align: left;">TEAM</th>
+                                            <th style="padding: 5px 4px; font-size: 9.5px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 60px; text-align: center;">ID</th>
+                                            <th style="padding: 5px 6px; font-size: 9.5px; font-weight: 700; color: #475569; border: 1px solid #CBD5E1; width: 170px; text-align: left;">PARTICIPANT NAME</th>
                                             ${compThs}
                                         </tr>
                                     </thead>

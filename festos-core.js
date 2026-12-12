@@ -988,7 +988,7 @@ const festosBranding = {
                         .eq('id', festKey)
                         .maybeSingle();
 
-                    if (data && data.value && (data.value.fest_name || data.value.fest_logo)) {
+                    if (data && data.value && (data.value.fest_name || data.value.fest_logo || data.value.display_mode)) {
                         const brandData = { ...data.value, _fest_id: domainFest.id };
                         if (domainFest.theme_color && !brandData.theme_color) {
                             brandData.theme_color = domainFest.theme_color;
@@ -1066,7 +1066,7 @@ const festosBranding = {
                     .eq('id', festKey)
                     .maybeSingle();
 
-                if (sData && sData.value && (sData.value.fest_name || sData.value.fest_logo)) {
+                if (sData && sData.value && (sData.value.fest_name || sData.value.fest_logo || sData.value.display_mode)) {
                     branding = { ...sData.value };
                 }
 
@@ -1255,14 +1255,21 @@ const festosBranding = {
             ) return;
 
             let html = '';
+            let loginModeClass = '';
             if (isLogin) {
-                if (festName && festName !== this.DEFAULT_NAME) {
-                    const effectiveLogo = validLogo ? festLogo : (resolveStaticLogo(festName, domainFest ? domainFest.slug : '', domainFest ? domainFest.id : '') || this.festEmblemOf(festName, brandingData.theme_color || (domainFest && domainFest.theme_color)));
-                    html += `<img id="login-brand-img" src="${effectiveLogo}" alt="${festName} Logo" class="festos-dynamic-logo" style="height: 48px; width: auto; max-width: 180px; object-fit: contain; margin-right: 10px; display: inline-block; vertical-align: middle; border-radius: 8px;">`;
-                    html += `<span id="login-brand-name" class="festos-dynamic-name" style="letter-spacing: -0.5px; font-weight: 800; display: inline-block; vertical-align: middle;">${festName}</span>`;
-                } else {
-                    html += `<img id="login-brand-img" src="${this.DEFAULT_LOGO}" alt="FestOS Logo" class="festos-dynamic-logo" style="height: 44px; width: auto; max-width: 180px; object-fit: contain; margin-right: 10px; display: inline-block; vertical-align: middle;">`;
-                    html += `<span id="login-brand-name" class="festos-dynamic-name" style="letter-spacing: -0.5px; font-weight: 800; display: inline-block; vertical-align: middle;">FestOS</span>`;
+                const isCustomFest = festName && festName !== this.DEFAULT_NAME;
+                const resolvedLogo = isCustomFest
+                    ? (validLogo ? festLogo : (resolveStaticLogo(festName, domainFest ? domainFest.slug : '', domainFest ? domainFest.id : '') || this.festEmblemOf(festName, brandingData.theme_color || (domainFest && domainFest.theme_color))))
+                    : this.DEFAULT_LOGO;
+                const showLogo = !!resolvedLogo && (displayMode === 'both' || displayMode === 'logo');
+                const showName = (displayMode === 'both' || displayMode === 'name') || (!showLogo && displayMode === 'logo');
+                loginModeClass = (showLogo && !showName) ? 'brand--logo' : ((!showLogo && showName) ? 'brand--name' : 'brand--both');
+
+                if (showLogo) {
+                    html += `<img id="login-brand-img" src="${resolvedLogo}" alt="${isCustomFest ? festName : 'FestOS'} Logo" class="festos-dynamic-logo">`;
+                }
+                if (showName) {
+                    html += `<span id="login-brand-name" class="festos-dynamic-name">${isCustomFest ? festName : 'FestOS'}</span>`;
                 }
             } else if (isSuper) {
                 const logoSrc = validLogo ? festLogo : this.DEFAULT_LOGO;
@@ -1289,11 +1296,18 @@ const festosBranding = {
             }
 
             container.innerHTML = html;
-            container.style.display = 'flex';
-            container.style.alignItems = 'center';
-            container.style.flexWrap = 'nowrap';
             if (isLogin) {
+                container.classList.remove('brand--logo', 'brand--name', 'brand--both');
+                if (loginModeClass) container.classList.add(loginModeClass);
+                container.style.display = 'flex';
+                container.style.flexDirection = 'column';
+                container.style.alignItems = 'center';
                 container.style.justifyContent = 'center';
+                container.style.flexWrap = 'nowrap';
+            } else {
+                container.style.display = 'flex';
+                container.style.alignItems = 'center';
+                container.style.flexWrap = 'nowrap';
             }
         });
 
@@ -5559,24 +5573,35 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
         const table = parser.querySelector('table');
         const tbody = table ? table.querySelector('tbody') : null;
         const allTrs = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
-        const rowsThreshold = isLandscape ? 14 : 22;
+        const rowsThreshold = isLandscape ? 14 : 16;
 
         if (table && allTrs.length > rowsThreshold) {
             console.log(`[FestOS PDF] Auto-paginating large table (${allTrs.length} rows) into chunks of ${rowsThreshold}...`);
             pages = [];
             const thead = table.querySelector('thead');
             const theadHtml = thead ? thead.outerHTML : '';
+            const tfoot = table.querySelector('tfoot');
+            const tfootHtml = tfoot ? tfoot.outerHTML : '';
             const existingHeader = parser.querySelector('.festos-executive-pdf-header');
             const existingHeaderHtml = existingHeader ? existingHeader.outerHTML : '';
             const existingFooter = parser.querySelector('.festos-executive-pdf-footer');
             const existingFooterHtml = existingFooter ? existingFooter.outerHTML : '';
 
-            // Also check for metric summaries or top elements before the table
+            // Collect only direct sibling elements before/after the table (never ancestors wrapping the table itself)
             let topElementsHtml = '';
-            Array.from(parser.childNodes).forEach(node => {
-                if (node.nodeType === 1 && !node.classList.contains('festos-executive-pdf-header') && !node.classList.contains('festos-executive-pdf-footer') && node.tagName !== 'TABLE') {
-                    topElementsHtml += node.outerHTML;
+            let bottomElementsHtml = '';
+            let seenTable = false;
+            const tableParent = table.parentElement || parser;
+            Array.from(tableParent.childNodes).forEach(node => {
+                if (node === table) {
+                    seenTable = true;
+                    return;
                 }
+                if (node.nodeType !== 1) return;
+                if (node.classList.contains('festos-executive-pdf-header') || node.classList.contains('festos-executive-pdf-footer')) return;
+                if (node.querySelector && node.querySelector('table') === table) return;
+                if (!seenTable) topElementsHtml += node.outerHTML;
+                else bottomElementsHtml += node.outerHTML;
             });
 
             const numChunks = Math.ceil(allTrs.length / rowsThreshold);
@@ -5584,19 +5609,24 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
                 const chunkTrs = allTrs.slice(c * rowsThreshold, (c + 1) * rowsThreshold);
                 const pageEl = document.createElement('div');
                 pageEl.className = 'pdf-page';
-                pageEl.style.cssText = 'width: 100%; box-sizing: border-box; padding: 20px 24px; background: #FFFFFF; font-family: Inter, sans-serif;';
+                pageEl.style.cssText = 'width: 100%; box-sizing: border-box; padding: 18px 24px; background: #FFFFFF; font-family: Inter, sans-serif;';
 
                 let chunkHeaderHtml = existingHeaderHtml;
                 if (chunkHeaderHtml && numChunks > 1) {
-                    chunkHeaderHtml = chunkHeaderHtml.replace(/PAGE\s+\d+\s+OF\s+\d+/i, `PAGE ${c + 1} OF ${numChunks}`);
-                    if (!chunkHeaderHtml.includes('PAGE ')) {
+                    if (/PAGE\s+\d+\s+OF\s+\d+/i.test(chunkHeaderHtml)) {
+                        chunkHeaderHtml = chunkHeaderHtml.replace(/PAGE\s+\d+\s+OF\s+\d+/i, `PAGE ${c + 1} OF ${numChunks}`);
+                    } else {
                         chunkHeaderHtml = chunkHeaderHtml.replace(/<\/div>\s*<\/div>\s*<\/div>\s*$/, `<div style="text-align:right; font-size:9px; font-weight:700; color:#64748B; margin-top:4px;">PAGE ${c + 1} OF ${numChunks}</div></div></div></div>`);
                     }
                 }
 
                 let chunkFooterHtml = existingFooterHtml;
                 if (chunkFooterHtml && numChunks > 1) {
-                    chunkFooterHtml = chunkFooterHtml.replace(/PAGE\s+\d+\s+OF\s+\d+/i, `PAGE ${c + 1} OF ${numChunks}`);
+                    if (/PAGE\s+\d+\s+OF\s+\d+/i.test(chunkFooterHtml)) {
+                        chunkFooterHtml = chunkFooterHtml.replace(/PAGE\s+\d+\s+OF\s+\d+/i, `PAGE ${c + 1} OF ${numChunks}`);
+                    } else {
+                        chunkFooterHtml = chunkFooterHtml.replace(/(<div>)([^<]*<\/div>\s*<\/div>\s*$)/, `$1PAGE ${c + 1} OF ${numChunks} &bull; $2`);
+                    }
                 }
 
                 pageEl.innerHTML = `
@@ -5607,7 +5637,9 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
                         <tbody>
                             ${chunkTrs.map(tr => tr.outerHTML).join('')}
                         </tbody>
+                        ${c === numChunks - 1 ? tfootHtml : ''}
                     </table>
+                    ${c === numChunks - 1 ? bottomElementsHtml : ''}
                     ${chunkFooterHtml}
                 `;
                 pages.push(pageEl);
@@ -5634,7 +5666,7 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
         // Dimensions: A4 Landscape is 297x210mm; A4 Portrait is 210x297mm
         const printWidthMm = isLandscape ? (297 - margin[1] - margin[3]) : (210 - margin[1] - margin[3]);
         const printHeightMm = isLandscape ? (210 - margin[0] - margin[2]) : (297 - margin[0] - margin[2]);
-        const targetWidthPx = isLandscape ? 1047 : 800;
+        const targetWidthPx = options.width || (isLandscape ? 1047 : 800);
 
         // Hidden sandbox attached to DOM for full CSS rendering and layout computation
         const sandbox = document.createElement('div');
@@ -5644,6 +5676,8 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
             left: 0;
             top: 0;
             width: ${targetWidthPx}px;
+            min-width: ${targetWidthPx}px;
+            max-width: none;
             z-index: -9999;
             opacity: 0;
             pointer-events: none;
@@ -5651,6 +5685,28 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
             margin: 0;
             padding: 0;
         `;
+
+        // Isolate PDF tables from responsive @media (max-width: 768px) card overrides on mobile/APK viewports
+        let isolationStyle = document.getElementById('festos-pdf-isolation-css');
+        if (!isolationStyle) {
+            isolationStyle = document.createElement('style');
+            isolationStyle.id = 'festos-pdf-isolation-css';
+            isolationStyle.textContent = `
+                #festos-pdf-sandbox * { box-sizing: border-box; }
+                #festos-pdf-sandbox table { display: table !important; width: 100% !important; min-width: 0 !important; border-collapse: collapse !important; background: transparent; }
+                #festos-pdf-sandbox thead { display: table-header-group !important; width: auto !important; }
+                #festos-pdf-sandbox tbody { display: table-row-group !important; width: auto !important; }
+                #festos-pdf-sandbox tfoot { display: table-footer-group !important; width: auto !important; }
+                #festos-pdf-sandbox tr { display: table-row !important; width: auto !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: none !important; position: static !important; gap: 0 !important; }
+                #festos-pdf-sandbox tbody tr { background: transparent; }
+                #festos-pdf-sandbox th,
+                #festos-pdf-sandbox td { display: table-cell !important; position: static !important; width: auto; min-width: 0; min-height: 0 !important; text-align: left; vertical-align: middle; background: transparent; color: inherit; border-bottom: none; gap: 0 !important; }
+                #festos-pdf-sandbox th::before, #festos-pdf-sandbox td::before,
+                #festos-pdf-sandbox th::after, #festos-pdf-sandbox td::after { content: none !important; display: none !important; }
+                #festos-pdf-sandbox td > span, #festos-pdf-sandbox td > div { flex: initial; text-align: inherit; }
+            `;
+            document.head.appendChild(isolationStyle);
+        }
         document.body.appendChild(sandbox);
 
         try {
@@ -5658,9 +5714,12 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
                 try { await document.fonts.ready; } catch(e) {}
             }
 
+            let pdfPageCount = 0;
+
             for (let i = 0; i < totalPages; i++) {
                 const pageEl = pages[i];
                 pageEl.style.width = targetWidthPx + 'px';
+                pageEl.style.minWidth = targetWidthPx + 'px';
                 pageEl.style.boxSizing = 'border-box';
                 pageEl.style.background = '#FFFFFF';
 
@@ -5694,17 +5753,43 @@ async function festosRenderPDF(contentElementOrHtml, options = {}) {
                     scrollX: 0
                 });
 
-                const imgData = canvas.toDataURL('image/jpeg', 0.98);
+                // Preserve 1:1 aspect ratio: slice vertically across pages if content exceeds printable A4 height
+                const fullHeightMm = printWidthMm * (canvas.height / canvas.width);
+                const pageToleranceMm = 0.6;
 
-                if (i > 0) {
-                    pdf.addPage('a4', orientation);
+                if (fullHeightMm <= printHeightMm + pageToleranceMm) {
+                    const imgData = canvas.toDataURL('image/jpeg', 0.98);
+                    if (pdfPageCount > 0) {
+                        pdf.addPage('a4', orientation);
+                    }
+                    const renderH = Math.min(fullHeightMm, printHeightMm);
+                    pdf.addImage(imgData, 'JPEG', margin[3], margin[0], printWidthMm, renderH);
+                    pdfPageCount++;
+                } else {
+                    const sliceMaxPx = Math.max(1, Math.floor(canvas.width * (printHeightMm / printWidthMm)));
+                    const sliceCanvas = document.createElement('canvas');
+                    const sliceCtx = sliceCanvas.getContext('2d');
+                    let offsetY = 0;
+
+                    while (offsetY < canvas.height) {
+                        const sliceH = Math.min(sliceMaxPx, canvas.height - offsetY);
+                        sliceCanvas.width = canvas.width;
+                        sliceCanvas.height = sliceH;
+                        sliceCtx.fillStyle = '#FFFFFF';
+                        sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+                        sliceCtx.drawImage(canvas, 0, offsetY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+
+                        const sliceData = sliceCanvas.toDataURL('image/jpeg', 0.98);
+                        const sliceHeightMm = printWidthMm * (sliceH / canvas.width);
+
+                        if (pdfPageCount > 0) {
+                            pdf.addPage('a4', orientation);
+                        }
+                        pdf.addImage(sliceData, 'JPEG', margin[3], margin[0], printWidthMm, sliceHeightMm);
+                        pdfPageCount++;
+                        offsetY += sliceH;
+                    }
                 }
-
-                // Calculate proportional height to prevent vertical stretching
-                const imgRatio = canvas.height / canvas.width;
-                const targetHeightMm = Math.min(printWidthMm * imgRatio, printHeightMm);
-
-                pdf.addImage(imgData, 'JPEG', margin[3], margin[0], printWidthMm, targetHeightMm);
             }
 
             updateLoaderText('Finalizing Document Download...');
