@@ -1276,11 +1276,23 @@ async function revokeJudge(compId, judgeId, btnElement) {
 
 // --- PUBLISH RESULTS ---
 async function publishCompetition(compId, btnElement) {
-    openConfirmModal("Publish Results?", "Push final standings to the Live Portal immediately?", async () => {
+    let alwaysPublishPublic = true;
+    try {
+        if (typeof window.festosLoadPointSystemSettings === 'function') {
+            const pt = await window.festosLoadPointSystemSettings(null, { fresh: true });
+            alwaysPublishPublic = pt?.always_publish_public_results !== false;
+        }
+    } catch (_) {}
+
+    const promptMsg = alwaysPublishPublic
+        ? "Push final standings to the Public Live Portal immediately?"
+        : "Publish standings to Manager & Announcer queue? (Public site will show this result after the Announcer marks it as announced.)";
+
+    openConfirmModal("Publish Results?", promptMsg, async () => {
         btnElement.disabled = true;
         btnElement.innerHTML = '<i class="ph ph-spinner-gap" style="animation: spin 1s linear infinite;"></i> Publishing...';
         await window.db.from('competitions').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', compId);
-        showToast("Results published!", "success");
+        showToast(alwaysPublishPublic ? "Results published to Public Site!" : "Results published! Sent to Announcer queue.", "success");
         loadPublishableComps(); 
     });
 }
@@ -1305,6 +1317,9 @@ async function redoJudgement(compId, btnElement) {
             btnElement.innerHTML = '<i class="ph ph-arrow-u-up-left"></i> Redo';
             btnElement.disabled = false;
         } else {
+            if (typeof window.festosMarkCompAnnounced === 'function') {
+                await window.festosMarkCompAnnounced(compId, false).catch(() => {});
+            }
             showToast("Sent back for re-judging! Marks erased.", "success");
             loadPublishableComps(); 
         }
@@ -1375,6 +1390,9 @@ async function revertPublishedResult(compId, btnElement) {
             btnElement.disabled = false;
             btnElement.innerHTML = '<i class="ph ph-arrow-u-up-left"></i> Revert';
         } else {
+            if (typeof window.festosMarkCompAnnounced === 'function') {
+                await window.festosMarkCompAnnounced(compId, false).catch(() => {});
+            }
             showToast("Moved back to pending queue!", "success");
             loadPublishedResults(); 
         }
@@ -1526,8 +1544,16 @@ async function loadPublishedResults() {
 
     let compsQuery = window.db.from('competitions').select('*, categories(name, is_general), stages(name)').eq('status', 'published');
     if (window.festosApplyFilter) compsQuery = window.festosApplyFilter(compsQuery);
-    const { data: comps } = await compsQuery.order('name');
-    allPublishedComps = comps || [];
+
+    const [compsRes, ptSettings, announcedIds] = await Promise.all([
+        compsQuery.order('name'),
+        (typeof window.festosLoadPointSystemSettings === 'function') ? window.festosLoadPointSystemSettings(null, { fresh: true }).catch(() => ({})) : Promise.resolve({}),
+        (typeof window.festosGetAnnouncedResultIds === 'function') ? window.festosGetAnnouncedResultIds(null, { fresh: true }).catch(() => []) : Promise.resolve([])
+    ]);
+
+    allPublishedComps = compsRes?.data || [];
+    window._mgrAlwaysPublishPublic = ptSettings?.always_publish_public_results !== false;
+    window._mgrAnnouncedSet = new Set((announcedIds || []).map(id => String(id)));
     populateManagerCategoryFilter('filterPublishedCategory', allPublishedComps);
 
     const badge = document.getElementById('published-results-badge');
@@ -1556,12 +1582,21 @@ function filterPublished() {
         return;
     }
 
+    const alwaysPub = window._mgrAlwaysPublishPublic !== false;
+    const announcedSet = window._mgrAnnouncedSet || new Set();
+
     filtered.forEach(comp => {
+        const isPublicVisible = alwaysPub || announcedSet.has(String(comp.id));
+        const publicPill = alwaysPub
+            ? `<span class="badge" style="background: var(--primary-light); color: var(--primary);">Live</span>`
+            : (isPublicVisible
+                ? `<span class="badge" style="background: #DCFCE7; color: #15803D;">Announced &bull; Public</span>`
+                : `<span class="badge" style="background: #FEF3C7; color: #B45309;">Awaiting Announcer</span>`);
         grid.innerHTML += `
-            <div class="card" style="border: 1px solid var(--primary);">
+            <div class="card" style="border: 1px solid ${isPublicVisible ? 'var(--primary)' : '#F59E0B'};">
                 <div class="card-header">
                     <div class="card-title">${escapeMgrHtml(comp.name)}</div>
-                    <span class="badge" style="background: var(--primary-light); color: var(--primary);">Live</span>
+                    ${publicPill}
                 </div>
                 <div class="card-meta-chips" style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1rem;">
                     <span class="card-meta-chip" style="color: var(--primary); background: var(--primary-light);"><i class="ph ph-folders"></i> ${escapeMgrHtml(comp.categories?.name || 'Uncategorized')}</span>

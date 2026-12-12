@@ -5465,6 +5465,21 @@ canvas {
                         </label>
                     </div>
     
+                    <div class="form-group" style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-main); padding: 1rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 1rem;">
+                        <div style="padding-right: 1rem;">
+                            <label style="margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-main);">Always Publish Results in Public Site</label>
+                            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.4;">
+                                <strong>ON:</strong> When Manager publishes a result, it appears directly on the public site.<br>
+                                <strong>OFF:</strong> Public site shows published results only after the Announcer marks them as announced.
+                            </p>
+                        </div>
+                        <label style="position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0;">
+                            <input type="checkbox" id="setting-always-publish-public" style="opacity: 0; width: 0; height: 0;" checked onchange="this.nextElementSibling.style.backgroundColor = this.checked ? 'var(--success)' : '#D1D5DB'; this.nextElementSibling.nextElementSibling.style.transform = this.checked ? 'translateX(20px)' : 'translateX(0)';">
+                            <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--success); transition: .3s; border-radius: 34px;"></span>
+                            <span id="always-publish-public-knob" style="position: absolute; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .3s; border-radius: 50%; transform: translateX(20px); box-shadow: 0 1px 2px rgba(0,0,0,0.1);"></span>
+                        </label>
+                    </div>
+
                     <div class="form-group" style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-main); padding: 1rem; border-radius: 8px; border: 1px solid var(--border);">
                         <div>
                             <label style="margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-main);">Allow TM Assignments</label>
@@ -9920,12 +9935,12 @@ function toggleCustomGridFields() {
 <div id="toast-container"></div>
 
 
-<script src="festos-core.js?v=4.9.0"></script>
+<script src="festos-core.js?v=4.9.2"></script>
 <script src="mobile-native.js"></script>
 <script src="id-badge-engine.js?v=3.8.2"></script>
 <script src="preset-templates-engine.js"></script>
 <script src="ai-template-generator.js"></script>
-<script src="admin.js?v=4.9.0"></script>
+<script src="admin.js?v=4.9.2"></script>
 <script src="master-position-reports.js?v=4.8.0"></script>
     <script src="newspaper-engine.js"></script>
     <script src="custom-pickers.js?v=4.4.3"></script>

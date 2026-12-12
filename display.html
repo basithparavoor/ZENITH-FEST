@@ -6,7 +6,7 @@
     <title>Live Display</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.9.0"></script>
+<script src="festos-core.js?v=4.9.2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script>
@@ -986,6 +986,9 @@
                 if (exclusionsVal && typeof exclusionsVal === 'object') {
                     window.cachedLedgerExclusions = exclusionsVal;
                 }
+                const displayAnnouncedIds = (typeof window.festosGetAnnouncedResultIds === 'function')
+                    ? await window.festosGetAnnouncedResultIds(effectiveFestId, { fresh: true }).catch(() => [])
+                    : [];
 
                 // Handle Display Settings & Custom Slides (Preserve Pin & Avoid Stale Cache)
                 const currentPinnedSlide = displaySettings.pinned_slide || null;
@@ -1059,7 +1062,9 @@
                 const { data: allCompEnrollments } = await enrollQuery;
 
                 globalAllComps = allComps || [];
-                globalPublishedComps = (allComps || []).filter(c => String(c.status || '').toLowerCase().trim() === 'published');
+                globalPublishedComps = (typeof window.festosFilterPublicPublishedComps === 'function')
+                    ? window.festosFilterPublicPublishedComps(allComps || [], systemSettings, displayAnnouncedIds)
+                    : (allComps || []).filter(c => String(c.status || '').toLowerCase().trim() === 'published');
                 
                 if (globalPublishedComps.length > lastPublishedCount && lastPublishedCount !== 0 && !isPreviewMode) fireConfetti();
                 lastPublishedCount = globalPublishedComps.length;

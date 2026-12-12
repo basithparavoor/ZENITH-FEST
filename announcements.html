@@ -14,7 +14,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.9.0"></script>
+<script src="festos-core.js?v=4.9.2"></script>
     
     <!-- jsPDF & AutoTable for PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2649,12 +2649,16 @@ async function fetchData() {
                 const [
                     schedRes,
                     activeRes,
-                    pubRes
+                    pubRes,
+                    cloudAnnouncedIds
                 ] = await Promise.all([
                     schedVal ? Promise.resolve({ data: { value: schedVal } }) : supabaseClient.from('settings').select('value').eq('id', 'master_schedule').maybeSingle(),
                     activeQuery,
-                    pubQuery
+                    pubQuery,
+                    (typeof window.festosGetAnnouncedResultIds === 'function') ? window.festosGetAnnouncedResultIds(null, { fresh: true }).catch(() => []) : Promise.resolve([])
                 ]);
+
+                window.festosCloudAnnouncedIds = Array.isArray(cloudAnnouncedIds) ? cloudAnnouncedIds.map(id => String(id)) : [];
 
                 const masterSchedule = schedRes?.data?.value || {};
                 const activeComps = activeRes?.data || [];
@@ -2929,10 +2933,24 @@ if (allCompIds.length > 0) {
             return pubComps;
         }
 
+        function getAnnouncedLocalStorageKey() {
+            const fid = (window.festosAuth && window.festosAuth.getCurrentFestId) ? window.festosAuth.getCurrentFestId() : 'default';
+            return 'announced_comps_' + fid;
+        }
+
+        function getEffectiveAnnouncedSet() {
+            const set = new Set((window.festosCloudAnnouncedIds || []).map(id => String(id)));
+            try {
+                const scoped = JSON.parse(localStorage.getItem(getAnnouncedLocalStorageKey()) || '[]');
+                if (Array.isArray(scoped)) scoped.forEach(id => set.add(String(id)));
+            } catch (_) {}
+            return set;
+        }
+
         function renderResults(data) {
             const container = document.getElementById('results-container'); 
-            const announcedComps = JSON.parse(localStorage.getItem('announced_comps') || '[]');
-            const visibleData = data.filter(comp => !announcedComps.includes(comp.id));
+            const announcedSet = getEffectiveAnnouncedSet();
+            const visibleData = data.filter(comp => !announcedSet.has(String(comp.id)));
 
             const sortMode = document.getElementById('filter-results-sort')?.value || 'publish_asc';
             visibleData.sort((a, b) => {
@@ -3649,19 +3667,31 @@ if (allCompIds.length > 0) {
         }
     
         function markAnnounced(compId, btnElement) {
-            openConfirmModal("Mark as Announced?", "Remove this competition from the pending results view?", () => {
+            const autoPublicMsg = systemSettings.always_publish_public_results === false
+                ? "Remove from pending announcements and publish this result to the Public Site?"
+                : "Remove this competition from the pending results view?";
+            openConfirmModal("Mark as Announced?", autoPublicMsg, async () => {
                 if (btnElement) {
                     btnElement.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
                     btnElement.disabled = true;
                 }
-                setTimeout(() => {
-                    let announcedComps = JSON.parse(localStorage.getItem('announced_comps') || '[]');
-                    if (!announcedComps.includes(compId)) {
-                        announcedComps.push(compId);
-                        localStorage.setItem('announced_comps', JSON.stringify(announcedComps));
+                const cidStr = String(compId);
+                try {
+                    const storageKey = getAnnouncedLocalStorageKey();
+                    let announcedComps = JSON.parse(localStorage.getItem(storageKey) || '[]');
+                    if (!announcedComps.includes(cidStr)) {
+                        announcedComps.push(cidStr);
+                        localStorage.setItem(storageKey, JSON.stringify(announcedComps));
                     }
-                    applyFilters(); 
-                }, 400); // Tiny delay allows the UI spinner to register smoothly
+                    if (!Array.isArray(window.festosCloudAnnouncedIds)) window.festosCloudAnnouncedIds = [];
+                    if (!window.festosCloudAnnouncedIds.includes(cidStr)) window.festosCloudAnnouncedIds.push(cidStr);
+                    if (typeof window.festosMarkCompAnnounced === 'function') {
+                        window.festosCloudAnnouncedIds = await window.festosMarkCompAnnounced(compId, true);
+                    }
+                } catch (e) {
+                    console.warn('Error persisting announced competition:', e);
+                }
+                applyFilters();
             });
         }
 
@@ -3808,7 +3838,7 @@ if (allCompIds.length > 0) {
         function downloadAllResultsPDF() {
             const stageId = document.getElementById('filter-stage') ? document.getElementById('filter-stage').value : 'all';
             const catId = document.getElementById('filter-category') ? document.getElementById('filter-category').value : 'all';
-            const announcedComps = JSON.parse(localStorage.getItem('announced_comps') || '[]');
+            const announcedSet = getEffectiveAnnouncedSet();
 
             const compsList = publishedComps || [];
             const resList = computedResults || {};
@@ -3816,7 +3846,7 @@ if (allCompIds.length > 0) {
             const filteredComps = compsList.filter(comp => {
                 const matchStage = stageId === 'all' || String(comp.stage_id) === String(stageId);
                 const matchCat = catId === 'all' || String(comp.category_id) === String(catId);
-                const notAnnounced = !announcedComps.includes(comp.id);
+                const notAnnounced = !announcedSet.has(String(comp.id));
                 return matchStage && matchCat && notAnnounced;
             });
 
@@ -4197,7 +4227,7 @@ if (allCompIds.length > 0) {
         function downloadAllResultsCSV() {
             const stageId = document.getElementById('filter-stage') ? document.getElementById('filter-stage').value : 'all';
             const catId = document.getElementById('filter-category') ? document.getElementById('filter-category').value : 'all';
-            const announcedComps = JSON.parse(localStorage.getItem('announced_comps') || '[]');
+            const announcedSet = getEffectiveAnnouncedSet();
 
             const compsList = publishedComps || [];
             const resList = computedResults || {};
@@ -4205,7 +4235,7 @@ if (allCompIds.length > 0) {
             const filteredComps = compsList.filter(comp => {
                 const matchStage = stageId === 'all' || String(comp.stage_id) === String(stageId);
                 const matchCat = catId === 'all' || String(comp.category_id) === String(catId);
-                const notAnnounced = !announcedComps.includes(comp.id);
+                const notAnnounced = !announcedSet.has(String(comp.id));
                 return matchStage && matchCat && notAnnounced;
             });
 

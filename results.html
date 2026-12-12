@@ -9,7 +9,7 @@
     <!-- Supabase JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.9.0"></script>
+<script src="festos-core.js?v=4.9.2"></script>
     
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -4354,7 +4354,12 @@
                         const r = JSON.parse(rawResults);
                         if (r && r.allTeams && r.allTeams.length) {
                             allTeams = r.allTeams;
-                            publishedCompetitions = r.publishedCompetitions || [];
+                            const cachedSysSet = r.pointSettings || SYSTEM_SETTINGS;
+                            const cachedAnnounced = r.announcedIds || [];
+                            const rawPubComps = r.publishedCompetitions || [];
+                            publishedCompetitions = (typeof window.festosFilterPublicPublishedComps === 'function')
+                                ? window.festosFilterPublicPublishedComps(rawPubComps, cachedSysSet, cachedAnnounced)
+                                : rawPubComps;
                             globalJudgements = r.globalJudgements || [];
                             competitionParticipantsMap = r.competitionParticipantsMap || {};
                             totalFestivalComps = r.totalFestivalComps || publishedCompetitions.length;
@@ -4414,7 +4419,8 @@
                     teamsRes,
                     compsRes,
                     templatesRes,
-                    ledgerExclusionsVal
+                    ledgerExclusionsVal,
+                    announcedIdsVal
                 ] = await Promise.all([
                     (festId && typeof supabaseClient !== 'undefined') ? 
                         supabaseClient.from('fests').select('*').eq('id', festId).maybeSingle() : 
@@ -4436,7 +4442,8 @@
                             ? supabaseClient.from('templates').select('*').eq('type', 'individual').or(`fest_id.eq.${festId},fest_id.is.null`)
                             : supabaseClient.from('templates').select('*').eq('type', 'individual').eq('fest_id', festId)
                     ) : supabaseClient.from('templates').select('*').eq('type', 'individual'),
-                    (typeof festosGetLedgerExclusions === 'function') ? festosGetLedgerExclusions(false, festId) : (window.festosGetSetting ? window.festosGetSetting('points_ledger_exclusions', festId) : null)
+                    (typeof festosGetLedgerExclusions === 'function') ? festosGetLedgerExclusions(false, festId) : (window.festosGetSetting ? window.festosGetSetting('points_ledger_exclusions', festId) : null),
+                    (typeof window.festosGetAnnouncedResultIds === 'function') ? window.festosGetAnnouncedResultIds(festId, { fresh: true }) : (window.festosGetSetting ? window.festosGetSetting('announced_results', festId, { fresh: true }) : [])
                 ]);
 
                 if (ledgerExclusionsVal && typeof ledgerExclusionsVal === 'object') {
@@ -4525,9 +4532,12 @@
                     if (!SYSTEM_SETTINGS.poster_interval) SYSTEM_SETTINGS.poster_interval = 10;
                 }
 
-                // 8. Teams & Published Competitions
+                // 8. Teams & Published Competitions (filtered by always_publish_public_results setting)
+                const announcedIds = Array.isArray(announcedIdsVal) ? announcedIdsVal : [];
                 allTeams = teamsRes?.data || [];
-                publishedCompetitions = compsRes?.data || [];
+                publishedCompetitions = (typeof window.festosFilterPublicPublishedComps === 'function')
+                    ? window.festosFilterPublicPublishedComps(compsRes?.data || [], SYSTEM_SETTINGS, announcedIds)
+                    : (compsRes?.data || []);
 
                 const countDisplayElement = document.getElementById('published-count-display');
                 if (countDisplayElement) countDisplayElement.innerText = publishedCompetitions.length;
@@ -4599,6 +4609,8 @@
                                 cachedLedgerExclusions: window.cachedLedgerExclusions || null,
                                 competitionParticipantsMap,
                                 totalFestivalComps,
+                                pointSettings: SYSTEM_SETTINGS,
+                                announcedIds,
                                 timestamp: Date.now()
                             }));
                         }

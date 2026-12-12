@@ -9433,7 +9433,8 @@ let pointsAdminSettings = {
     registration_offset: 15,
     strict_start_time: true,
     tm_access: true,
-    team_points_all_participants: false
+    team_points_all_participants: false,
+    always_publish_public_results: true
 };
 
 async function loadPointSettings() {
@@ -9468,7 +9469,8 @@ async function loadPointSettings() {
                 strict_start_time: true,
                 lock_date: '',
                 tm_access: true,
-                team_points_all_participants: false
+                team_points_all_participants: false,
+                always_publish_public_results: true
             };
             const src = val || {};
             v = {
@@ -9527,6 +9529,12 @@ async function loadPointSettings() {
             const checkbox = document.getElementById('setting-tm-access');
             checkbox.checked = v.tm_access !== false;
             checkbox.dispatchEvent(new Event('change')); 
+        }
+
+        if(document.getElementById('setting-always-publish-public')) {
+            const checkbox = document.getElementById('setting-always-publish-public');
+            checkbox.checked = v.always_publish_public_results !== false;
+            checkbox.dispatchEvent(new Event('change'));
         }
 
         // Load Class System Settings
@@ -9616,6 +9624,7 @@ async function savePointSettings() {
         lock_date: document.getElementById('setting-lock-date') ? document.getElementById('setting-lock-date').value : null,
         tm_access: document.getElementById('setting-tm-access') ? document.getElementById('setting-tm-access').checked : true,
         team_points_all_participants: document.getElementById('setting-team-points-all') ? document.getElementById('setting-team-points-all').checked : false,
+        always_publish_public_results: document.getElementById('setting-always-publish-public') ? document.getElementById('setting-always-publish-public').checked : true,
         class_system: window.currentClassSystem
     };
 

@@ -4981,7 +4981,7 @@ async function festosGetSetting(key, targetFestId = null, options = {}) {
         }
 
         // Do NOT fallback to Zenith Fest for festival-specific scheduling, website customizer, branding, point system, permits, or newspaper config
-        const isolatedKeys = ['master_schedule', 'website_config', 'display_settings', 'system_branding', 'point_system', 'newspaper_config', 'cross_competition_permits'];
+        const isolatedKeys = ['master_schedule', 'website_config', 'display_settings', 'system_branding', 'point_system', 'newspaper_config', 'cross_competition_permits', 'announced_results'];
         if (isolatedKeys.includes(key)) {
             return null; // Return clean empty state for new festivals
         }
@@ -5027,7 +5027,8 @@ const FESTOS_DEFAULT_POINT_SETTINGS = {
     strict_start_time: true,
     lock_date: '',
     tm_access: true,
-    team_points_all_participants: false
+    team_points_all_participants: false,
+    always_publish_public_results: true
 };
 
 /** Deep-merge festival point_system config with canonical FestOS defaults. */
@@ -5070,6 +5071,50 @@ async function festosLoadPointSystemSettings(targetFestId = null, options = {}) 
         try { localStorage.setItem('festos_cfg_' + festKey, JSON.stringify(normalized)); } catch (e) {}
     }
     return normalized;
+}
+
+/** Load the list of competition IDs marked as announced by the Announcer for this festival. */
+async function festosGetAnnouncedResultIds(targetFestId = null, options = {}) {
+    const festId = targetFestId || festosAuth.getCurrentFestId();
+    const forceFresh = options.fresh !== false;
+    let val = await festosGetSetting('announced_results', festId, { fresh: forceFresh });
+    if (Array.isArray(val)) return val.map(id => String(id));
+    if (val && Array.isArray(val.ids)) return val.ids.map(id => String(id));
+    return [];
+}
+
+/** Persist announced/unannounced state for a competition in Supabase (scoped by festival). */
+async function festosMarkCompAnnounced(compId, isAnnounced = true, targetFestId = null) {
+    if (compId == null || compId === '') return [];
+    const festId = targetFestId || festosAuth.getCurrentFestId();
+    const current = await festosGetAnnouncedResultIds(festId, { fresh: true });
+    const nextSet = new Set(current.map(id => String(id)));
+    if (isAnnounced) {
+        nextSet.add(String(compId));
+    } else {
+        nextSet.delete(String(compId));
+    }
+    const nextArr = Array.from(nextSet);
+    await festosSaveSetting('announced_results', nextArr, festId);
+    return nextArr;
+}
+
+/**
+ * Filter published competitions for the Public Site (and Display/Spectator):
+ * - When `always_publish_public_results` is ON (default): all `published` competitions are shown.
+ * - When `always_publish_public_results` is OFF: only competitions both `published` AND marked announced are shown.
+ */
+function festosFilterPublicPublishedComps(comps, pointSettings = {}, announcedIds = []) {
+    const list = Array.isArray(comps) ? comps : [];
+    const sysSet = festosNormalizePointSettings(pointSettings);
+    const publishedOnly = list.filter(c => c && String(c.status || '').toLowerCase().trim() === 'published');
+    if (sysSet.always_publish_public_results !== false) {
+        return publishedOnly;
+    }
+    const announcedSet = announcedIds instanceof Set
+        ? new Set(Array.from(announcedIds).map(id => String(id)))
+        : new Set((Array.isArray(announcedIds) ? announcedIds : []).map(id => String(id)));
+    return publishedOnly.filter(c => announcedSet.has(String(c.id)));
 }
 
 /** Shared scoring engine: trimmed mean, tie-aware Olympic ranking, grade & position points. */
@@ -6817,6 +6862,9 @@ if (typeof window !== 'undefined') {
     window.FESTOS_DEFAULT_POINT_SETTINGS = FESTOS_DEFAULT_POINT_SETTINGS;
     window.festosNormalizePointSettings = festosNormalizePointSettings;
     window.festosLoadPointSystemSettings = festosLoadPointSystemSettings;
+    window.festosGetAnnouncedResultIds = festosGetAnnouncedResultIds;
+    window.festosMarkCompAnnounced = festosMarkCompAnnounced;
+    window.festosFilterPublicPublishedComps = festosFilterPublicPublishedComps;
     window.festosComputeCompetitionResults = festosComputeCompetitionResults;
     window.festosGetCategoryLimitConfig = festosGetCategoryLimitConfig;
     window.festosSaveCategoryLimitConfig = festosSaveCategoryLimitConfig;
