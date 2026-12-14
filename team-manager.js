@@ -1205,22 +1205,37 @@ async function saveMemberRecord(editStudentId = null) {
         try {
             const blob = await getParticipantPhotoBlobHelper();
             if (blob) {
-                showToast('Uploading participant photo...', 'info');
-                const fileName = `profile_${Date.now()}_${Math.floor(Math.random() * 10000)}.jpg`;
-                const { error: uploadError } = await supabaseClient.storage
-                    .from('photos')
-                    .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+                let uploadedPublicUrl = null;
+                try {
+                    const fileName = `profile_${Date.now()}_${Math.floor(Math.random() * 10000)}.jpg`;
+                    const { error: uploadError } = await supabaseClient.storage
+                        .from('photos')
+                        .upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
 
-                if (uploadError) throw uploadError;
+                    if (!uploadError) {
+                        const { data: publicUrlData } = supabaseClient.storage.from('photos').getPublicUrl(fileName);
+                        if (publicUrlData && publicUrlData.publicUrl) {
+                            uploadedPublicUrl = publicUrlData.publicUrl;
+                        }
+                    } else {
+                        console.warn("Storage upload notice (using optimized fallback):", uploadError.message);
+                    }
+                } catch (storageErr) {
+                    console.warn("Storage upload exception (using optimized fallback):", storageErr);
+                }
 
-                const { data: publicUrlData } = supabaseClient.storage.from('photos').getPublicUrl(fileName);
-                if (publicUrlData && publicUrlData.publicUrl) {
-                    photo_url = publicUrlData.publicUrl;
+                if (uploadedPublicUrl) {
+                    photo_url = uploadedPublicUrl;
+                } else {
+                    const base64Url = await blobToBase64(blob);
+                    if (base64Url) {
+                        photo_url = base64Url;
+                    }
                 }
             }
         } catch (photoErr) {
-            console.error("Photo upload error:", photoErr);
-            showToast("Notice: Photo upload issue: " + (photoErr.message || photoErr), "warning");
+            console.error("Photo processing notice:", photoErr);
+            showToast("Notice: Photo processing issue: " + (photoErr.message || photoErr), "warning");
         }
 
         const isEdit = !!editStudentId;
@@ -1309,6 +1324,17 @@ async function saveMemberRecord(editStudentId = null) {
 }
 
 // --- ROBUST PARTICIPANT PHOTO HELPER (MOBILE & DESKTOP) ---
+function blobToBase64(blob) {
+    return new Promise((resolve) => {
+        if (!blob) return resolve(null);
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+    });
+}
+window.blobToBase64 = blobToBase64;
+
 async function getParticipantPhotoBlobHelper() {
     // 1. If active cropper instance exists, crop from it
     if (typeof currentCropper !== 'undefined' && currentCropper && typeof currentCropper.getCroppedCanvas === 'function') {
@@ -1431,10 +1457,17 @@ function cancelCropper() {
 
 function confirmCrop() {
     if (currentCropper) {
-        const canvas = currentCropper.getCroppedCanvas({ width: 400, height: 600 });
+        const canvas = currentCropper.getCroppedCanvas({
+            width: 400,
+            height: 600,
+            imageSmoothingEnabled: true,
+            imageSmoothingQuality: 'high'
+        });
         if (canvas) {
             document.getElementById('partPhotoPreview').src = canvas.toDataURL('image/jpeg', 0.85);
         }
+        try { currentCropper.destroy(); } catch(e) {}
+        currentCropper = null;
     }
     const modal = document.getElementById('cropperModal');
     if (modal) modal.classList.remove('show');
