@@ -6,7 +6,7 @@
     <title>Live Display</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.9.2"></script>
+<script src="festos-core.js?v=4.9.4"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script>
@@ -682,8 +682,9 @@
             });
 
             const isGroup = !!comp.is_group;
-            const limit = comp.max_participants || 1;
-            const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+            const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                ? window.festosGetCompSizeCategory(comp)
+                : (!isGroup ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
             const registeredCount = comp.participant_competitions?.[0]?.count || Object.keys(pMap).length || 0;
             const eligibleForPosPts = registeredCount >= 3;
 
@@ -1108,8 +1109,9 @@
 
                 for (const [compId, compData] of Object.entries(compGroups)) {
                     const isGroup = !!compData.comp_data.is_group;
-                    const limit = compData.comp_data.max_participants || 1;
-                    const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+                    const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                        ? window.festosGetCompSizeCategory(compData.comp_data)
+                        : (!isGroup ? 'solo' : ((compData.comp_data.max_participants || 1) >= 4 ? 'large' : ((compData.comp_data.max_participants || 1) >= 2 ? 'small' : 'solo')));
 
                     const participantsArr = Object.values(compData.participants).map(p => {
                         let sortedMarks = p.marks_array.sort((a, b) => a - b);

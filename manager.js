@@ -847,9 +847,12 @@ async function previewConvertedPoints(compId, legacyMaxMark, legacyIsGeneral) {
         if (!comp) throw new Error('Competition not found.');
 
         const maxMark = Number(comp.max_mark || legacyMaxMark || 100);
-        const limit = comp.max_participants || 1;
-        const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
-        const sizeLabel = limit >= 4 ? 'Large Group' : (limit >= 2 ? 'Small Group' : 'Solo');
+        const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+            ? window.festosGetCompSizeCategory(comp)
+            : (!comp.is_group ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
+        const sizeLabel = (typeof window.festosGetCompSizeLabel === 'function')
+            ? window.festosGetCompSizeLabel(comp)
+            : (sizeCat === 'large' ? 'Large Group' : (sizeCat === 'small' ? 'Small Group' : 'Solo'));
 
         const [{ data: judgements, error }, groupEnrollRes] = await Promise.all([
             window.db

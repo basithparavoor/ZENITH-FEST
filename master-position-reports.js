@@ -195,8 +195,9 @@
                     return { pId, mark: avg };
                 }).sort((a, b) => b.mark - a.mark);
 
-                const limit = comp.max_participants || 1;
-                const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+                const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                    ? window.festosGetCompSizeCategory(comp)
+                    : (!comp.is_group ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
                 const ptsTable = cfg[`points_${sizeCat}`] || { aplus: 8, a: 7, b: 5, c: 3 };
                 const maxMark = Number(comp.max_mark || 100);
 

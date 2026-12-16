@@ -5131,12 +5131,25 @@ function festosFilterPublicPublishedComps(comps, pointSettings = {}, announcedId
     return publishedOnly.filter(c => announcedSet.has(String(c.id)));
 }
 
+/** Returns canonical point tier ('solo' | 'small' | 'large') respecting solo vs group event type. */
+function festosGetCompSizeCategory(comp = {}) {
+    if (!comp || !comp.is_group) return 'solo';
+    const limit = Number(comp.max_participants || 1);
+    return limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+}
+
+function festosGetCompSizeLabel(comp = {}) {
+    const sizeCat = festosGetCompSizeCategory(comp);
+    if (sizeCat === 'large') return 'Large Group';
+    if (sizeCat === 'small') return 'Small Group';
+    return 'Solo';
+}
+
 /** Shared scoring engine: trimmed mean, tie-aware Olympic ranking, grade & position points. */
 function festosComputeCompetitionResults(entriesWithMarks, comp = {}, rawSettings = {}) {
     const sysSet = festosNormalizePointSettings(rawSettings);
     const maxMark = Number(comp.max_mark || 100);
-    const limit = Number(comp.max_participants || 1);
-    const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+    const sizeCat = festosGetCompSizeCategory(comp);
     const th = sysSet.thresholds;
     const ptsTable = sysSet[`points_${sizeCat}`] || sysSet.points_solo;
     const posTable = sysSet.pos_points;
@@ -6247,8 +6260,7 @@ function festosAuditCategoryLimitViolations(options = {}) {
         if (!comp) return;
 
         const maxMark = comp.max_mark || 100;
-        const limit = comp.max_participants || 1;
-        const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+        const sizeCat = festosGetCompSizeCategory(comp);
         const ptsTable = pointSettings[`points_${sizeCat}`] || { aplus: 8, a: 7, b: 5, c: 3 };
 
         const partsArr = Object.entries(partsObj).map(([pId, marks]) => {
@@ -6652,11 +6664,14 @@ const festosBroadcasts = {
 
         let attachmentHtml = '';
         if (candidate.is_apk || candidate.type === 'apk') {
-            const rawApk = candidate.apk_url || '/VIBRANIUM.apk';
+            const nf = (typeof window !== 'undefined' && window.FESTOS_NATIVE_FEST) ? window.FESTOS_NATIVE_FEST : null;
+            const defaultApkFile = (nf && nf.apkName) ? `${nf.apkName}_v4.2.0.apk` : 'festos-app.apk';
+            const rawApk = candidate.apk_url || `/${defaultApkFile}`;
             const apkUrl = (!rawApk.startsWith('http') && !rawApk.startsWith('/')) ? ('/' + rawApk) : rawApk;
+            const apkFileName = apkUrl.split('/').pop().split('?')[0] || defaultApkFile;
             attachmentHtml = `
-                <a href="${apkUrl}" download="VIBRANIUM.apk" rel="noopener" style="display:inline-flex; align-items:center; gap:6px; background:#16A34A; color:#FFF; padding:4px 11px; border-radius:6px; font-weight:800; font-size:0.78rem; text-decoration:none; margin-left:8px; border:1px solid #4ADE80; box-shadow:0 2px 6px rgba(0,0,0,0.2); transition:transform 0.15s;">
-                    <i class="fa-brands fa-android"></i> <span>Download APK (${candidate.apk_version || 'v3.5.0'})</span>
+                <a href="${apkUrl}" download="${apkFileName}" rel="noopener" style="display:inline-flex; align-items:center; gap:6px; background:#16A34A; color:#FFF; padding:4px 11px; border-radius:6px; font-weight:800; font-size:0.78rem; text-decoration:none; margin-left:8px; border:1px solid #4ADE80; box-shadow:0 2px 6px rgba(0,0,0,0.2); transition:transform 0.15s;">
+                    <i class="fa-brands fa-android"></i> <span>Download APK (${candidate.apk_version || 'v4.2.0'})</span>
                 </a>
             ` + attachmentHtml;
         }
@@ -6950,6 +6965,8 @@ if (typeof window !== 'undefined') {
     window.festosGetAnnouncedResultIds = festosGetAnnouncedResultIds;
     window.festosMarkCompAnnounced = festosMarkCompAnnounced;
     window.festosFilterPublicPublishedComps = festosFilterPublicPublishedComps;
+    window.festosGetCompSizeCategory = festosGetCompSizeCategory;
+    window.festosGetCompSizeLabel = festosGetCompSizeLabel;
     window.festosComputeCompetitionResults = festosComputeCompetitionResults;
     window.festosGetCategoryLimitConfig = festosGetCategoryLimitConfig;
     window.festosSaveCategoryLimitConfig = festosSaveCategoryLimitConfig;

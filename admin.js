@@ -913,9 +913,10 @@ async function loadAdminDashboard() {
                 return { id: pId, mark: sum / sortedMarks.length };
             }).sort((a, b) => b.mark - a.mark);
 
-            // CRITICAL FIX: Dynamically determine the size category just like the Points Ledger
-            const limit = comp.max_participants || 1;
-            const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+            // Solo events always use 'solo' tier regardless of per-team entry limit
+            const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                ? window.festosGetCompSizeCategory(comp)
+                : (!comp.is_group ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
             
             const cfg = pointsAdminSettings || {};
             const th = cfg.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
@@ -9751,8 +9752,9 @@ async function loadParticipantPoints() {
                 return { id: pId, mark: sum / sortedMarks.length };
             }).sort((a, b) => b.mark - a.mark);
 
-            const limit = comp.max_participants || 1;
-            let sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+            let sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                ? window.festosGetCompSizeCategory(comp)
+                : (!comp.is_group ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
             
             const cfg = pointsAdminSettings || {};
             const th = cfg.thresholds || { aplus: 90, a: 70, b: 60, c: 50 };
@@ -12840,8 +12842,9 @@ async function viewCompetitionLog(compId) {
                 return { id: pId, mark: avg };
             }).sort((a, b) => b.mark - a.mark);
 
-           const limit = comp.max_participants || 1;
-            const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+            const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                ? window.festosGetCompSizeCategory(comp)
+                : (!comp.is_group ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
             
             // REMOVED: const eligibleForPosPts = enrollments.length >= 3;
             

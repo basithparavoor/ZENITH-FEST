@@ -109,8 +109,9 @@
             }).sort((a, b) => b.avgMark - a.avgMark);
 
             const maxMark = Number(comp.max_mark || 100);
-            const limit = comp.max_participants || 1;
-            const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+            const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                ? window.festosGetCompSizeCategory(comp)
+                : (!comp.is_group ? 'solo' : ((comp.max_participants || 1) >= 4 ? 'large' : ((comp.max_participants || 1) >= 2 ? 'small' : 'solo')));
             const defaultGradeTbl = sizeCat === 'large'
                 ? { aplus: 15, a: 12, b: 10, c: 7 }
                 : (sizeCat === 'small' ? { aplus: 12, a: 10, b: 7, c: 5 } : { aplus: 8, a: 7, b: 5, c: 3 });

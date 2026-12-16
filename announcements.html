@@ -14,7 +14,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.9.2"></script>
+<script src="festos-core.js?v=4.9.4"></script>
     
     <!-- jsPDF & AutoTable for PDF Generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -2528,8 +2528,9 @@ function calculateResults(judgements, savedAwards) {
 
     // 2. Calculate Averages & Assign Positions (Canonical tie-aware logic matching Admin & Live Results)
     for (const [compId, compData] of Object.entries(compGroups)) {
-        const limit = compData.comp_data.max_participants || 1;
-        const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+        const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+            ? window.festosGetCompSizeCategory(compData.comp_data)
+            : (!compData.comp_data?.is_group ? 'solo' : ((compData.comp_data?.max_participants || 1) >= 4 ? 'large' : ((compData.comp_data?.max_participants || 1) >= 2 ? 'small' : 'solo')));
 
         let scoredRows = [];
         if (typeof window.festosComputeCompetitionResults === 'function') {

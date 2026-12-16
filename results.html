@@ -9,7 +9,7 @@
     <!-- Supabase JS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="fest-config.js"></script>
-<script src="festos-core.js?v=4.9.2"></script>
+<script src="festos-core.js?v=4.9.4"></script>
     
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -4688,8 +4688,9 @@
             });
 
             for (const [compId, compData] of Object.entries(compGroups)) {
-                const limit = compData.comp_data?.max_participants || 1;
-                const sizeCat = limit >= 4 ? 'large' : (limit >= 2 ? 'small' : 'solo');
+                const sizeCat = (typeof window.festosGetCompSizeCategory === 'function')
+                    ? window.festosGetCompSizeCategory(compData.comp_data)
+                    : (!compData.comp_data?.is_group ? 'solo' : ((compData.comp_data?.max_participants || 1) >= 4 ? 'large' : ((compData.comp_data?.max_participants || 1) >= 2 ? 'small' : 'solo')));
 
                 const participantsArr = Object.values(compData.participants).map(p => {
                     let sortedMarks = p.marks_array.sort((a, b) => a - b);
